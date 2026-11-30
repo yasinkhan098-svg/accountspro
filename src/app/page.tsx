@@ -4713,7 +4713,7 @@ export default function App() {
 
   const vColor: Record<string, string> = { Sales: '#1c5282', Purchase: '#5a2d82', Receipt: '#1a7a4a', Payment: '#8B0000', Contra: '#4a4a00', Journal: '#00555a', 'Credit Note': '#7a3d00', 'Debit Note': '#00407a', 'Sales Quotation': '#2a6f97' };
 
-  if (!isMounted) return <div style={{ background: '#0b1320', height: '100vh', width: '100vw' }} />;
+  if (!isMounted) return <div style={{ background: '#1e2d3d', height: '100vh' }} />;
 
   // OFFLINE LICENSE GUARD (Strict enforcement for all unlicensed desktop installations)
   if (offlineGuardBlocked) {

@@ -26,7 +26,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body style={{ backgroundColor: '#0b1320' }}>
+      <body>
         <script src="/vendor/exceljs.min.js" defer></script>
         {children}
         <script

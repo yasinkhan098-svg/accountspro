@@ -195,7 +195,7 @@ export default function PlanUpgradeModal({ currentUser, onUpgradeSuccess, onClos
                   setSelectedCountry(val);
                   try {
                     localStorage.setItem('ledgerx_detected_country', val);
-                  } catch (_) {}
+                  } catch (_) { }
                 }}
                 style={{
                   border: 'none',
