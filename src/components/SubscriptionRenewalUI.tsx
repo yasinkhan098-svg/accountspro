@@ -9,77 +9,6 @@ interface Props {
   onLogout: () => void;
 }
 
-const RENEWAL_CSS = `
-  .renewal-wrapper {
-    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-    background: #0f172a; display: flex; justify-content: center; align-items: center;
-    padding: 20px; z-index: 20000; overflow-y: auto;
-  }
-  .renewal-container {
-    background: #fff; border-radius: 16px; padding: 48px 40px; max-width: 820px; width: 100%;
-    text-align: center; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
-  }
-  .lock-icon { font-size: 48px; margin-bottom: 12px; }
-  .renewal-header h2 { font-size: 28px; color: #0f172a; margin: 0 0 10px; font-weight: 800; }
-  .renewal-header p { color: #64748b; margin-bottom: 8px; font-size: 15px; }
-  .current-plan-badge {
-    display: inline-block; background: #fef3c7; color: #92400e;
-    border: 1px solid #fcd34d; border-radius: 20px;
-    padding: 4px 14px; font-size: 13px; font-weight: 700; margin-bottom: 28px;
-  }
-
-  .renewal-plan-cards { display: flex; gap: 16px; margin-bottom: 30px; }
-  .renewal-plan-card {
-    flex: 1; border: 2px solid #e2e8f0; border-radius: 12px; padding: 22px 18px;
-    cursor: pointer; transition: all 0.2s; position: relative;
-    background: #f8fafc; text-align: left;
-  }
-  .renewal-plan-card:hover { border-color: #94a3b8; transform: translateY(-2px); }
-  .renewal-plan-card.active { border-color: #1c5282; background: #f0f7ff; box-shadow: 0 8px 25px -5px rgba(28,82,130,0.2); }
-  .renewal-plan-card.lifetime-card.active { border-color: #7c3aed; background: #f5f3ff; box-shadow: 0 8px 25px -5px rgba(124,58,237,0.2); }
-  .renewal-plan-card h3 { margin: 0 0 8px; font-size: 17px; color: #0f172a; font-weight: 700; }
-  .renewal-plan-card .rprice { font-size: 26px; font-weight: 800; color: #1c5282; margin-bottom: 10px; }
-  .renewal-plan-card.lifetime-card .rprice { color: #7c3aed; }
-  .renewal-plan-card .rprice span { font-size: 13px; font-weight: 600; color: #64748b; }
-  .renewal-plan-card p { font-size: 12px; color: #475569; margin: 0; line-height: 1.5; }
-  .renewal-plan-card .rbadge {
-    position: absolute; top: -10px; right: 10px;
-    color: #fff; font-size: 11px; font-weight: 800; padding: 3px 10px;
-    border-radius: 12px; letter-spacing: 0.5px; text-transform: uppercase;
-  }
-  .badge-best { background: #f59e0b; }
-  .badge-lifetime { background: #7c3aed; }
-
-  .renewal-actions { display: flex; gap: 15px; justify-content: flex-end; margin-top: 10px; }
-  .renewal-btn-secondary {
-    background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;
-    padding: 13px 24px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 14px;
-  }
-  .renewal-btn-primary {
-    background: #1c5282; color: white; border: none;
-    padding: 13px 28px; border-radius: 8px; font-weight: 700; cursor: pointer; flex: 1; font-size: 14px;
-    transition: background 0.2s;
-  }
-  .renewal-btn-primary.lifetime-btn { background: #7c3aed; }
-  .renewal-btn-primary:hover { background: #154066; }
-  .renewal-btn-primary.lifetime-btn:hover { background: #6d28d9; }
-  .renewal-btn-primary:disabled { opacity: 0.7; cursor: not-allowed; }
-
-  .renewal-error { background: #fef2f2; color: #dc2626; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 500; font-size: 13px; }
-
-  .lifetime-features { 
-    background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 10px;
-    padding: 12px 16px; margin-top: 10px; text-align: left;
-  }
-  .lifetime-features div { font-size: 12px; color: #5b21b6; margin: 3px 0; }
-
-  @media (max-width: 650px) {
-    .renewal-plan-cards { flex-direction: column; }
-    .renewal-actions { flex-direction: column-reverse; }
-    .renewal-container { padding: 30px 20px; }
-  }
-`;
-
 export default function SubscriptionRenewalUI({ currentUser, onRenewSuccess, onLogout }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -97,17 +26,6 @@ export default function SubscriptionRenewalUI({ currentUser, onRenewSuccess, onL
   }, []);
 
   const pricingTier: CountryPricingTier = getCountryPricing(selectedCountry);
-
-  useEffect(() => {
-    const styleId = 'renewal-ui-styles';
-    if (!document.getElementById(styleId)) {
-      const style = document.createElement('style');
-      style.id = styleId;
-      style.textContent = RENEWAL_CSS;
-      document.head.appendChild(style);
-    }
-    return () => { document.getElementById(styleId)?.remove(); };
-  }, []);
 
   const loadRazorpay = () => new Promise<boolean>((resolve) => {
     if (typeof window !== 'undefined' && (window as any).Razorpay) return resolve(true);

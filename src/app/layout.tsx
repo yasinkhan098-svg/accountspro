@@ -1,4 +1,5 @@
 import './globals.css';
+import './auth.css';
 import type { Metadata, Viewport } from 'next';
 
 export const metadata: Metadata = {
@@ -25,7 +26,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>
+      <body style={{ backgroundColor: '#0b1320' }}>
         <script src="/vendor/exceljs.min.js" defer></script>
         {children}
         <script
