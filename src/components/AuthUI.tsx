@@ -421,7 +421,7 @@ export default function AuthUI({ onLoginSuccess }: AuthUIProps) {
               <div className="feature-item">✓ LedgerX-Compatible Shortcuts</div>
             </div>
           </div>
-          <div className="sidebar-footer">© 2026 LedgerX ERP Systems | Yasin</div>
+          <div className="sidebar-footer">© 2026 LedgerX ERP Systems | ¥asin</div>
         </div>
 
         {/* Form Section */}
