@@ -47,7 +47,7 @@ export async function POST(req: Request) {
           features: ['ALL_MODULES', 'MFG_JOURNAL', 'PRINT_ENGINE', 'OFFLINE_MODE'],
           issuedAt: new Date().toISOString(),
         });
-      } catch (e) {}
+      } catch (e) { }
 
       return NextResponse.json({
         message: "Admin login successful",
@@ -73,11 +73,17 @@ export async function POST(req: Request) {
         where: { email: { equals: cleanEmail } }
       });
     } catch (fetchErr) {
-      const users: any[] = await prisma.$queryRawUnsafe(
-        `SELECT * FROM "User" WHERE LOWER("email") = ? LIMIT 1`,
-        cleanEmail
-      );
-      if (users && users.length > 0) user = users[0];
+      user = null;
+    }
+
+    if (!user) {
+      try {
+        const users: any[] = await prisma.$queryRawUnsafe(
+          `SELECT * FROM "User" WHERE LOWER("email") = ? LIMIT 1`,
+          cleanEmail
+        );
+        if (users && users.length > 0) user = users[0];
+      } catch (_) { }
     }
 
     if (!user) {
@@ -89,8 +95,27 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
+    // Auto-heal Free Trial accounts stuck in PENDING due to prior signup update bug
+    const userPlan = (user.plan || '').toUpperCase();
+    let paymentStatus = (user.paymentStatus || '').toUpperCase();
+    if (userPlan === 'TRIAL' && paymentStatus === 'PENDING') {
+      const healedExpiry = user.subscriptionExpiry
+        ? new Date(user.subscriptionExpiry)
+        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            paymentStatus: 'SUCCESS',
+            subscriptionExpiry: healedExpiry,
+          },
+        });
+      } catch (_) { }
+      paymentStatus = 'SUCCESS';
+      user.subscriptionExpiry = healedExpiry;
+    }
+
     // STRICT PAYMENT & TRIAL VERIFICATION GATE
-    const paymentStatus = (user.paymentStatus || '').toUpperCase();
     if (paymentStatus !== 'SUCCESS') {
       return NextResponse.json({
         error: "Your subscription payment is pending or incomplete. Please complete your registration and payment to sign in."
@@ -152,7 +177,7 @@ export async function POST(req: Request) {
         features: ['ALL_MODULES', 'MFG_JOURNAL', 'PRINT_ENGINE', 'OFFLINE_MODE'],
         issuedAt: new Date().toISOString(),
       });
-    } catch (e) {}
+    } catch (e) { }
 
     return NextResponse.json({
       message: "Login successful",

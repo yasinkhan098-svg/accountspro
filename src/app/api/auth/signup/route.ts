@@ -15,26 +15,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPlan = String(plan).trim().toUpperCase();
 
-    if (existingUser) {
-      // If payment was incomplete, allow them to retry with the same email
-      if (existingUser.paymentStatus === 'PENDING') {
-        const updatedUser = await prisma.user.update({
-          where: { id: existingUser.id },
-          data: { plan, password: hashedPassword }
-        });
-        return NextResponse.json({ message: "Resuming registration", userId: updatedUser.id }, { status: 200 });
-      }
-
-      return NextResponse.json({ error: "User with this email already exists" }, { status: 400 });
+    let existingUser: any = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    if (!existingUser) {
+      try {
+        const rows: any[] = await prisma.$queryRawUnsafe(
+          `SELECT * FROM "User" WHERE LOWER("email") = ? LIMIT 1`,
+          cleanEmail
+        );
+        if (rows && rows.length > 0) existingUser = rows[0];
+      } catch (_) { }
     }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     let subscriptionExpiry: Date | null = null;
     let paymentStatus = 'PENDING';
 
-    if (plan === 'TRIAL') {
+    if (cleanPlan === 'TRIAL') {
       const now = new Date();
       now.setDate(now.getDate() + 7); // 7 days free trial
       subscriptionExpiry = now;
@@ -44,6 +44,57 @@ export async function POST(req: Request) {
       // Setting paymentStatus = PENDING and subscriptionExpiry = null prevents any direct bypass!
       paymentStatus = 'PENDING';
       subscriptionExpiry = null;
+    }
+
+    if (existingUser) {
+      // If payment was incomplete, allow them to retry or switch to Free Trial with the same email
+      if ((existingUser.paymentStatus || '').toUpperCase() === 'PENDING') {
+        const lKey = existingUser.licenseKey || generateLicenseKey(existingUser.id);
+        let updatedUser: any = null;
+        try {
+          updatedUser = await prisma.user.update({
+            where: { id: existingUser.id },
+            data: {
+              name,
+              organizationName,
+              mobile: mobile || existingUser.mobile,
+              address: address || existingUser.address,
+              profession: profession || existingUser.profession,
+              email: cleanEmail,
+              plan: cleanPlan,
+              paymentStatus,
+              subscriptionExpiry,
+              password: hashedPassword,
+              licenseKey: lKey,
+            }
+          });
+        } catch (updErr) {
+          updatedUser = await prisma.user.update({
+            where: { id: existingUser.id },
+            data: {
+              plan: cleanPlan,
+              paymentStatus,
+              subscriptionExpiry,
+              password: hashedPassword,
+            }
+          });
+        }
+
+        try {
+          await prisma.$executeRawUnsafe(
+            `UPDATE "User" SET "country" = ? WHERE "id" = ?`,
+            userCountry,
+            updatedUser.id
+          );
+        } catch (_) { }
+
+        return NextResponse.json({
+          message: cleanPlan === 'TRIAL' ? "Free trial activated successfully" : "Resuming registration",
+          userId: updatedUser.id
+        }, { status: 200 });
+      }
+
+      return NextResponse.json({ error: "User with this email already exists" }, { status: 400 });
     }
 
     let user: any = null;
@@ -56,9 +107,9 @@ export async function POST(req: Request) {
           mobile,
           address,
           profession,
-          email,
+          email: cleanEmail,
           password: hashedPassword,
-          plan,
+          plan: cleanPlan,
           paymentStatus,
           subscriptionExpiry,
           licenseKey: lKey,
@@ -72,9 +123,9 @@ export async function POST(req: Request) {
           mobile,
           address,
           profession,
-          email,
+          email: cleanEmail,
           password: hashedPassword,
-          plan,
+          plan: cleanPlan,
           paymentStatus,
           subscriptionExpiry,
         },
