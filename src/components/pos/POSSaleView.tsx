@@ -114,24 +114,30 @@ export default function POSSaleView({
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString('en-US', { hour12: false }));
   const [dateStr, setDateStr] = useState(() => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }));
 
-  // Load authoritative bill number from host server on mount / company change
+  // Load authoritative bill number from host server / loaded vouchers on mount or company change
   useEffect(() => {
     let isMounted = true;
     const prefix = posBillConfig?.billPrefix || (companyCode === 'TRAINING' ? 'TRN-' : 'CASH');
+    const clientBill = posService.generateBillNo(vouchers, companyCode, posBillConfig);
+    if (cart.length === 0) {
+      setBillNo(clientBill);
+    }
     posService.fetchNextBillNo(companyCode, prefix).then(serverNo => {
       if (isMounted && serverNo && cart.length === 0) {
-        const clientBill = posService.generateBillNo(vouchers, companyCode, posBillConfig);
-        const cSeq = posService.extractSequenceNumber(clientBill, prefix);
+        const latestClientBill = posService.generateBillNo(vouchers, companyCode, posBillConfig);
+        const cSeq = posService.extractSequenceNumber(latestClientBill, prefix);
         const sSeq = posService.extractSequenceNumber(serverNo, prefix);
-        if (sSeq > cSeq) {
+        const startingNum = Number(posBillConfig?.startingNumber) || 1;
+        const isServerOutlier = sSeq >= 50000 && ((sSeq - Math.max(cSeq, startingNum)) > 1000);
+        if (sSeq > cSeq && !isServerOutlier) {
           setBillNo(serverNo);
         } else {
-          setBillNo(clientBill);
+          setBillNo(latestClientBill);
         }
       }
     });
     return () => { isMounted = false; };
-  }, [companyCode, posBillConfig?.billPrefix]);
+  }, [companyCode, posBillConfig?.billPrefix, vouchers.length]);
 
   // Real-time listener: when print config changes in Details Print, update POS bill prefix immediately
   useEffect(() => {

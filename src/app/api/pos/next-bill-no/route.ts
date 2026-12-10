@@ -28,6 +28,29 @@ function extractTrailingNumber(str: string, prefix: string): number {
   return 0;
 }
 
+function computeNextSafeSeq(seqs: number[], existingBillNos: Set<string>, prefix: string, startingNum = 1, padDigits = 4): number {
+  const start = startingNum > 0 ? startingNum : 1;
+  let maxSafe = start - 1;
+  const sorted = Array.from(new Set(seqs.filter(s => s > 0))).sort((a, b) => a - b);
+  for (const s of sorted) {
+    if (s < start) continue;
+    const baseline = maxSafe >= start ? maxSafe : start - 1;
+    const jump = s - baseline;
+    if ((s >= 50000 && jump > 1000) || (start <= 1000 && jump > 5000)) {
+      continue;
+    }
+    maxSafe = s;
+  }
+  let nextSeq = maxSafe >= start ? maxSafe + 1 : start;
+  while (
+    existingBillNos.has(`${prefix}${String(nextSeq).padStart(padDigits, '0')}`.toUpperCase()) ||
+    existingBillNos.has(`POS-${prefix}${String(nextSeq).padStart(padDigits, '0')}`.toUpperCase())
+  ) {
+    nextSeq++;
+  }
+  return nextSeq;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -61,7 +84,8 @@ export async function GET(req: NextRequest) {
       path.join(process.cwd(), 'data', code),
     ];
 
-    let maxSeq = 0;
+    const seqList: number[] = [];
+    const existingBillNos = new Set<string>();
     for (const dir of possibleDirs) {
       const vFile = path.join(dir, 'vouchers.json');
       if (fs.existsSync(vFile)) {
@@ -73,13 +97,19 @@ export async function GET(req: NextRequest) {
               for (const v of list) {
                 const isPOS = v?.isPOS ||
                   String(v?.refNo || '').toUpperCase().startsWith('POS-') ||
-                  (prefix && String(v?.voucherNo || '').toUpperCase().startsWith(prefix.toUpperCase())) ||
                   String(v?.voucherNo || '').toUpperCase().startsWith('CASH') ||
+                  String(v?.voucherNo || '').toUpperCase().startsWith('TRN') ||
                   String(v?.narration || '').includes('Retail POS');
                 if (!isPOS) continue;
-                const vNo = v.voucherNo || v.voucherNumber || v.refNo || '';
+                const vNo = String(v.voucherNo || v.voucherNumber || v.refNo || '').trim();
+                if (vNo) {
+                  existingBillNos.add(vNo.toUpperCase());
+                  if (vNo.toUpperCase().startsWith('POS-')) {
+                    existingBillNos.add(vNo.substring(4).toUpperCase());
+                  }
+                }
                 const seq = extractTrailingNumber(vNo, prefix);
-                if (seq > maxSeq) maxSeq = seq;
+                if (seq > 0) seqList.push(seq);
               }
             }
           }
@@ -88,7 +118,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const nextSeq = maxSeq + 1;
+    const nextSeq = computeNextSafeSeq(seqList, existingBillNos, prefix, 1, 4);
     const nextBillNo = `${prefix}${String(nextSeq).padStart(4, '0')}`;
     return NextResponse.json({
       success: true,

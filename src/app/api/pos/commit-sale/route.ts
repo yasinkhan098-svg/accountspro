@@ -28,6 +28,29 @@ function extractTrailingNumber(str: string, prefix: string): number {
   return 0;
 }
 
+function computeNextSafeSeq(seqs: number[], existingBillNos: Set<string>, prefix: string, startingNum = 1, padDigits = 4): number {
+  const start = startingNum > 0 ? startingNum : 1;
+  let maxSafe = start - 1;
+  const sorted = Array.from(new Set(seqs.filter(s => s > 0))).sort((a, b) => a - b);
+  for (const s of sorted) {
+    if (s < start) continue;
+    const baseline = maxSafe >= start ? maxSafe : start - 1;
+    const jump = s - baseline;
+    if ((s >= 50000 && jump > 1000) || (start <= 1000 && jump > 5000)) {
+      continue;
+    }
+    maxSafe = s;
+  }
+  let nextSeq = maxSafe >= start ? maxSafe + 1 : start;
+  while (
+    existingBillNos.has(`${prefix}${String(nextSeq).padStart(padDigits, '0')}`.toUpperCase()) ||
+    existingBillNos.has(`POS-${prefix}${String(nextSeq).padStart(padDigits, '0')}`.toUpperCase())
+  ) {
+    nextSeq++;
+  }
+  return nextSeq;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -87,7 +110,7 @@ export async function POST(req: NextRequest) {
     let list: any[] = [];
     const existingBillNos = new Set<string>();
     const existingIds = new Set<string>();
-    let maxSeq = 0;
+    const seqList: number[] = [];
 
     if (fs.existsSync(vFile)) {
       try {
@@ -107,8 +130,8 @@ export async function POST(req: NextRequest) {
               if (vNo) {
                 const isPOS = item?.isPOS ||
                   String(item?.refNo || '').toUpperCase().startsWith('POS-') ||
-                  (defaultPrefix && String(item?.voucherNo || '').toUpperCase().startsWith(defaultPrefix.toUpperCase())) ||
                   String(item?.voucherNo || '').toUpperCase().startsWith('CASH') ||
+                  String(item?.voucherNo || '').toUpperCase().startsWith('TRN') ||
                   String(item?.narration || '').includes('Retail POS');
                 if (isPOS) {
                   existingBillNos.add(vNo.toUpperCase());
@@ -116,7 +139,7 @@ export async function POST(req: NextRequest) {
                     existingBillNos.add(vNo.substring(4).toUpperCase());
                   }
                   const seq = extractTrailingNumber(vNo, defaultPrefix);
-                  if (seq > maxSeq) maxSeq = seq;
+                  if (seq > 0) seqList.push(seq);
                 }
               }
               list.push(item);
@@ -135,16 +158,14 @@ export async function POST(req: NextRequest) {
 
     // Ensure collision-proof sequential bill number
     let reqBillNo = String(voucher.voucherNo || '').trim();
-    let assignedSeq = 0;
-    if (!reqBillNo || existingBillNos.has(reqBillNo.toUpperCase())) {
-      const nextSeq = maxSeq + 1;
-      reqBillNo = `${defaultPrefix}${String(nextSeq).padStart(4, '0')}`;
-      maxSeq = nextSeq;
-      assignedSeq = nextSeq;
-    } else {
-      const seq = extractTrailingNumber(reqBillNo, defaultPrefix);
-      if (seq > maxSeq) maxSeq = seq;
-      assignedSeq = seq;
+    const safeNextSeq = computeNextSafeSeq(seqList, existingBillNos, defaultPrefix, 1, 4);
+    const reqSeq = extractTrailingNumber(reqBillNo, defaultPrefix);
+    const isOutlierJump = reqSeq > 0 && ((reqSeq >= 50000 && (reqSeq - safeNextSeq) > 1000) || (reqSeq - safeNextSeq) > 5000);
+
+    let assignedSeq = reqSeq;
+    if (!reqBillNo || existingBillNos.has(reqBillNo.toUpperCase()) || isOutlierJump) {
+      reqBillNo = `${defaultPrefix}${String(safeNextSeq).padStart(4, '0')}`;
+      assignedSeq = safeNextSeq;
     }
 
     voucher.voucherNo = reqBillNo;

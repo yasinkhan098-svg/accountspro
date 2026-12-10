@@ -1589,7 +1589,8 @@ namespace LedgerXLauncher
                     }
                     string vPath = Path.Combine(cDir, "vouchers.json");
 
-                    long maxSeq = 0;
+                    List<long> seqList = new List<long>();
+                    HashSet<string> existingBillNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     lock (_fileLock)
                     {
                         if (File.Exists(vPath))
@@ -1611,14 +1612,22 @@ namespace LedgerXLauncher
                                         foreach (object obj in items)
                                         {
                                             Dictionary<string, object> v = obj as Dictionary<string, object>;
-                                            if (v == null) continue;
+                                            if (v == null || !IsPosVoucher(v, prefix)) continue;
                                             string vNo = "";
-                                            if (v.ContainsKey("voucherNo") && v["voucherNo"] != null) vNo = v["voucherNo"].ToString();
-                                            else if (v.ContainsKey("voucherNumber") && v["voucherNumber"] != null) vNo = v["voucherNumber"].ToString();
-                                            else if (v.ContainsKey("refNo") && v["refNo"] != null) vNo = v["refNo"].ToString();
+                                            if (v.ContainsKey("voucherNo") && v["voucherNo"] != null) vNo = v["voucherNo"].ToString().Trim();
+                                            else if (v.ContainsKey("voucherNumber") && v["voucherNumber"] != null) vNo = v["voucherNumber"].ToString().Trim();
+                                            else if (v.ContainsKey("refNo") && v["refNo"] != null) vNo = v["refNo"].ToString().Trim();
 
-                                            long seq = ExtractTrailingNumber(vNo, prefix);
-                                            if (seq > maxSeq) maxSeq = seq;
+                                            if (!string.IsNullOrEmpty(vNo))
+                                            {
+                                                existingBillNos.Add(vNo);
+                                                if (vNo.StartsWith("POS-", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    existingBillNos.Add(vNo.Substring(4));
+                                                }
+                                                long seq = ExtractTrailingNumber(vNo, prefix);
+                                                if (seq > 0) seqList.Add(seq);
+                                            }
                                         }
                                     }
                                 }
@@ -1627,7 +1636,7 @@ namespace LedgerXLauncher
                         }
                     }
 
-                    long nextSeq = maxSeq + 1;
+                    long nextSeq = ComputeNextSafeSeq(seqList, existingBillNos, prefix, 1, 4);
                     string nextBillNo = prefix + nextSeq.ToString("D4");
                     string resJson = "{\"success\":true,\"companyCode\":\"" + code + "\",\"prefix\":\"" + prefix + "\",\"sequence\":" + nextSeq + ",\"nextBillNo\":\"" + nextBillNo + "\"}";
                     WriteJsonResponse(res, resJson);
@@ -1681,7 +1690,7 @@ namespace LedgerXLauncher
                             List<object> list = new List<object>();
                             HashSet<string> existingBillNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                             HashSet<long> existingIds = new HashSet<long>();
-                            long maxSeq = 0;
+                            List<long> seqList = new List<long>();
                             string prefix = "";
                             if (payloadDict.ContainsKey("prefix") && payloadDict["prefix"] != null)
                                 prefix = payloadDict["prefix"].ToString().Trim();
@@ -1733,7 +1742,7 @@ namespace LedgerXLauncher
                                                 }
                                                 if (dId > 0) existingIds.Add(dId);
 
-                                                if (!string.IsNullOrEmpty(vNo))
+                                                if (!string.IsNullOrEmpty(vNo) && IsPosVoucher(d, prefix))
                                                 {
                                                     existingBillNos.Add(vNo);
                                                     if (vNo.StartsWith("POS-", StringComparison.OrdinalIgnoreCase))
@@ -1741,7 +1750,7 @@ namespace LedgerXLauncher
                                                         existingBillNos.Add(vNo.Substring(4));
                                                     }
                                                     long seq = ExtractTrailingNumber(vNo, prefix);
-                                                    if (seq > maxSeq) maxSeq = seq;
+                                                    if (seq > 0) seqList.Add(seq);
                                                 }
 
                                                 list.Add(d);
@@ -1771,17 +1780,14 @@ namespace LedgerXLauncher
                                 reqBillNo = voucher["voucherNo"].ToString().Trim();
                             }
 
-                            // If requested bill number is empty OR already exists on disk, allocate the next free number
-                            if (string.IsNullOrEmpty(reqBillNo) || existingBillNos.Contains(reqBillNo))
+                            long safeNextSeq = ComputeNextSafeSeq(seqList, existingBillNos, prefix, 1, 4);
+                            long reqSeq = ExtractTrailingNumber(reqBillNo, prefix);
+                            bool isOutlierJump = reqSeq > 0 && ((reqSeq >= 50000 && (reqSeq - safeNextSeq) > 1000) || (reqSeq - safeNextSeq) > 5000);
+
+                            // If requested bill number is empty, already exists, or is a polluted outlier jump, allocate safe sequential number
+                            if (string.IsNullOrEmpty(reqBillNo) || existingBillNos.Contains(reqBillNo) || isOutlierJump)
                             {
-                                long nextSeq = maxSeq + 1;
-                                reqBillNo = prefix + nextSeq.ToString("D4");
-                                maxSeq = nextSeq;
-                            }
-                            else
-                            {
-                                long seq = ExtractTrailingNumber(reqBillNo, prefix);
-                                if (seq > maxSeq) maxSeq = seq;
+                                reqBillNo = prefix + safeNextSeq.ToString("D4");
                             }
 
                             voucher["voucherNo"] = reqBillNo;
@@ -1892,6 +1898,66 @@ namespace LedgerXLauncher
             catch { }
         }
 
+        private static bool IsPosVoucher(Dictionary<string, object> v, string prefix)
+        {
+            if (v == null) return false;
+            if (v.ContainsKey("isPOS") && v["isPOS"] != null)
+            {
+                if (v["isPOS"] is bool && (bool)v["isPOS"]) return true;
+                if (string.Equals(v["isPOS"].ToString(), "true", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            string refNo = (v.ContainsKey("refNo") && v["refNo"] != null) ? v["refNo"].ToString().Trim() : "";
+            if (refNo.StartsWith("POS-", StringComparison.OrdinalIgnoreCase)) return true;
+
+            string narration = (v.ContainsKey("narration") && v["narration"] != null) ? v["narration"].ToString() : "";
+            if (narration.IndexOf("Retail POS", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+
+            string vNo = "";
+            if (v.ContainsKey("voucherNo") && v["voucherNo"] != null) vNo = v["voucherNo"].ToString().Trim();
+            else if (v.ContainsKey("voucherNumber") && v["voucherNumber"] != null) vNo = v["voucherNumber"].ToString().Trim();
+
+            if (!string.IsNullOrEmpty(vNo))
+            {
+                if (vNo.StartsWith("CASH", StringComparison.OrdinalIgnoreCase)) return true;
+                if (vNo.StartsWith("TRN", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static long ComputeNextSafeSeq(List<long> seqs, HashSet<string> existingBillNos, string prefix, long startingNum, int padDigits)
+        {
+            long start = startingNum > 0 ? startingNum : 1;
+            long maxSafe = start - 1;
+            if (seqs != null && seqs.Count > 0)
+            {
+                seqs.Sort();
+                long prev = -1;
+                foreach (long s in seqs)
+                {
+                    if (s <= 0 || s == prev) continue;
+                    prev = s;
+                    if (s < start) continue;
+                    long baseline = (maxSafe >= start) ? maxSafe : (start - 1);
+                    long jump = s - baseline;
+                    if ((s >= 50000 && jump > 1000) || (start <= 1000 && jump > 5000))
+                    {
+                        continue;
+                    }
+                    maxSafe = s;
+                }
+            }
+            long nextSeq = (maxSafe >= start) ? (maxSafe + 1) : start;
+            if (existingBillNos != null)
+            {
+                string fmt = "D" + (padDigits > 0 ? padDigits : 4);
+                while (existingBillNos.Contains(prefix + nextSeq.ToString(fmt)) || existingBillNos.Contains("POS-" + prefix + nextSeq.ToString(fmt)))
+                {
+                    nextSeq++;
+                }
+            }
+            return nextSeq;
+        }
+
         private static long ExtractTrailingNumber(string str, string prefix)
         {
             if (string.IsNullOrEmpty(str)) return 0;
@@ -1911,6 +1977,11 @@ namespace LedgerXLauncher
             else if (clean.StartsWith("TRN", StringComparison.OrdinalIgnoreCase))
             {
                 clean = clean.Substring(3).TrimStart('-', '_');
+            }
+            else
+            {
+                // Non-POS vouchers (e.g. PMT-, RCT-, MJ-, or numeric F8 sales) must never match POS sequence
+                return 0;
             }
 
             Match m = Regex.Match(clean, @"\d+$");

@@ -335,16 +335,15 @@ export class POSService {
             }
           }
         }
-      } catch {}
+      } catch { }
     }
 
-    let maxSeq = 0;
-    const cleanPrefixUpper = prefix.trim().toUpperCase();
+    const seqList: number[] = [];
+    const existingBillNos = new Set<string>();
     allVouchers.forEach(v => {
       // Only process vouchers that belong to Retail POS or match the POS prefix
       const isPOS = v?.isPOS ||
         String(v?.refNo || '').toUpperCase().startsWith('POS-') ||
-        (cleanPrefixUpper && String(v?.voucherNo || '').toUpperCase().startsWith(cleanPrefixUpper)) ||
         String(v?.voucherNo || '').toUpperCase().startsWith('CASH') ||
         String(v?.voucherNo || '').toUpperCase().startsWith('TRN') ||
         String(v?.narration || '').includes('Retail POS');
@@ -352,20 +351,44 @@ export class POSService {
 
       const vNo = String(v.voucherNo || v.voucherNumber || v.refNo || '').trim();
       if (!vNo) return;
+      existingBillNos.add(vNo.toUpperCase());
+      if (vNo.toUpperCase().startsWith('POS-')) {
+        existingBillNos.add(vNo.substring(4).toUpperCase());
+      }
       const seq = this.extractSequenceNumber(vNo, prefix);
-      if (seq > maxSeq) {
-        maxSeq = seq;
+      if (seq > 0) {
+        seqList.push(seq);
       }
     });
 
-    const nextSeq = maxSeq >= startingNum ? maxSeq + 1 : startingNum;
+    const start = startingNum > 0 ? startingNum : 1;
+    let maxSafe = start - 1;
+    const sorted = Array.from(new Set(seqList)).sort((a, b) => a - b);
+    for (const s of sorted) {
+      if (s < start) continue;
+      const baseline = maxSafe >= start ? maxSafe : start - 1;
+      const jump = s - baseline;
+      // Ignore glitched/timestamp outliers (e.g. 953902 polluted from PMT-953901)
+      if ((s >= 50000 && jump > 1000) || (start <= 1000 && jump > 5000)) {
+        continue;
+      }
+      maxSafe = s;
+    }
+
+    let nextSeq = maxSafe >= start ? maxSafe + 1 : start;
+    while (
+      existingBillNos.has(`${prefix}${String(nextSeq).padStart(padDigits, '0')}`.toUpperCase()) ||
+      existingBillNos.has(`POS-${prefix}${String(nextSeq).padStart(padDigits, '0')}`.toUpperCase())
+    ) {
+      nextSeq++;
+    }
     const padded = String(nextSeq).padStart(padDigits, '0');
     return `${prefix}${padded}`;
   }
 
   /**
    * Calculates the next sequential POS bill number with monotonic progression.
-   * Compares client sequence and server sequence, and guarantees the sequence NEVER regresses.
+   * Compares client sequence and server sequence, and guarantees clean sequential progression.
    */
   public async getNextSequentialBillNo(vouchers: any[], companyCode = '10000', customConfig?: any): Promise<string> {
     const isTraining = companyCode === 'TRAINING';
@@ -390,9 +413,12 @@ export class POSService {
     try {
       const serverBill = await this.fetchNextBillNo(companyCode, prefix);
       if (serverBill) {
-        serverSeq = this.extractSequenceNumber(serverBill, prefix);
+        const sSeq = this.extractSequenceNumber(serverBill, prefix);
+        if (sSeq > 0 && !((sSeq >= 50000 && (sSeq - startingNum) > 1000) || (startingNum <= 1000 && (sSeq - clientSeq) > 5000 && sSeq >= 50000))) {
+          serverSeq = sSeq;
+        }
       }
-    } catch {}
+    } catch { }
 
     const effectiveSeq = Math.max(clientSeq, serverSeq, startingNum);
     const padded = String(effectiveSeq).padStart(padDigits, '0');
