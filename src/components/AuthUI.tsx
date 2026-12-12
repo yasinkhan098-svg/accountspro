@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { authClient } from '@/lib/auth-client';
 import { offlineSyncService } from '@/lib/offlineSyncService';
 import { getCountryPricing, ALL_COUNTRY_NAMES, detectCountryFromClient, autoDetectCountryAsync } from '@/lib/countryCurrencyPricing';
+import HelpNavbarAndModal from '@/components/help/HelpComplaintModal';
 
 interface AuthUIProps {
   onLoginSuccess: () => void;
@@ -318,6 +319,7 @@ export default function AuthUI({ onLoginSuccess }: AuthUIProps) {
 
   return (
     <div className="auth-wrapper">
+      <HelpNavbarAndModal />
       {/* Background with video playing inside the monitor screen */}
       <div className="auth-bg-layer">
         <div className="auth-bg-canvas">

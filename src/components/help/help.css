@@ -1,0 +1,336 @@
+/* ==========================================================================
+   LedgerX ERP - Isolated Help Navbar & Customer Complaint Modal Styles
+   ========================================================================== */
+
+.lxhelp-navbar {
+  position: fixed;
+  top: 14px;
+  right: 22px;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+}
+
+.lxhelp-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #ffffff;
+  border: 1px solid rgba(241, 196, 15, 0.55);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.lxhelp-nav-btn:hover {
+  transform: translateY(-1px);
+  background: #1c5282;
+  border-color: #f1c40f;
+  box-shadow: 0 10px 28px rgba(28, 82, 130, 0.55);
+}
+
+.lxhelp-nav-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+.lxhelp-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 14, 26, 0.78);
+  backdrop-filter: blur(6px);
+  z-index: 60000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.lxhelp-modal {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 640px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+  animation: lxhelpFadeUp 0.22s ease-out;
+}
+
+@keyframes lxhelpFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lxhelp-header {
+  background: linear-gradient(135deg, #0f172a 0%, #1c5282 100%);
+  color: #ffffff;
+  padding: 20px 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.lxhelp-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lxhelp-header p {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.lxhelp-close-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lxhelp-close-btn:hover {
+  background: rgba(239, 68, 68, 0.85);
+}
+
+.lxhelp-body {
+  padding: 22px 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.lxhelp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.lxhelp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lxhelp-field.full {
+  grid-column: span 2;
+}
+
+.lxhelp-field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.lxhelp-req {
+  color: #dc2626;
+}
+
+.lxhelp-field input,
+.lxhelp-field textarea {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: #0f172a;
+  background: #f8fafc;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lxhelp-field input:focus,
+.lxhelp-field textarea:focus {
+  border-color: #1c5282;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(28, 82, 130, 0.12);
+}
+
+.lxhelp-upload-box {
+  border: 2px dashed #94a3b8;
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 14px;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.lxhelp-upload-box:hover {
+  border-color: #1c5282;
+  background: #f0f7ff;
+}
+
+.lxhelp-browse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #1c5282;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lxhelp-browse-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lxhelp-shots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.lxhelp-shot-card {
+  position: relative;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+  height: 94px;
+}
+
+.lxhelp-shot-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lxhelp-shot-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(220, 38, 38, 0.92);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lxhelp-error {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.lxhelp-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.lxhelp-cancel-btn {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 11px 18px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lxhelp-submit-btn {
+  background: linear-gradient(135deg, #1c5282 0%, #0f172a 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 11px 24px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: 1;
+}
+
+.lxhelp-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.lxhelp-success-box {
+  text-align: center;
+  padding: 20px 10px;
+}
+
+.lxhelp-ticket-pill {
+  display: inline-block;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  padding: 6px 18px;
+  font-size: 14px;
+  font-weight: 800;
+  margin: 10px 0 14px;
+}
+
+@media (max-width: 640px) {
+  .lxhelp-navbar {
+    top: 10px;
+    right: 12px;
+  }
+  .lxhelp-grid {
+    grid-template-columns: 1fr;
+  }
+  .lxhelp-field.full {
+    grid-column: span 1;
+  }
+  .lxhelp-shots-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
