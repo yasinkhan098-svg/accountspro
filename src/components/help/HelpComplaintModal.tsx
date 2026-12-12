@@ -1,8 +1,74 @@
 "use client";
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { LifeBuoy, Upload, Send, X, CheckCircle2 } from 'lucide-react';
-import { detectCountryFromClient } from '@/lib/countryCurrencyPricing';
+import { detectCountryFromClient, autoDetectCountryAsync } from '@/lib/countryCurrencyPricing';
 import './help.css';
+
+interface DialCountryOption {
+  country: string;
+  dial: string;
+  flag: string;
+}
+
+const COUNTRY_DIAL_OPTIONS: DialCountryOption[] = [
+  { country: 'India', dial: '+91', flag: '🇮🇳' },
+  { country: 'USA', dial: '+1', flag: '🇺🇸' },
+  { country: 'United Kingdom', dial: '+44', flag: '🇬🇧' },
+  { country: 'United Arab Emirates', dial: '+971', flag: '🇦🇪' },
+  { country: 'Saudi Arabia', dial: '+966', flag: '🇸🇦' },
+  { country: 'Kuwait', dial: '+965', flag: '🇰🇼' },
+  { country: 'Qatar', dial: '+974', flag: '🇶🇦' },
+  { country: 'Bahrain', dial: '+973', flag: '🇧🇭' },
+  { country: 'Oman', dial: '+968', flag: '🇴🇲' },
+  { country: 'Germany', dial: '+49', flag: '🇩🇪' },
+  { country: 'France', dial: '+33', flag: '🇫🇷' },
+  { country: 'Italy', dial: '+39', flag: '🇮🇹' },
+  { country: 'Spain', dial: '+34', flag: '🇪🇸' },
+  { country: 'Netherlands', dial: '+31', flag: '🇳🇱' },
+  { country: 'Switzerland', dial: '+41', flag: '🇨🇭' },
+  { country: 'Sweden', dial: '+46', flag: '🇸🇪' },
+  { country: 'Norway', dial: '+47', flag: '🇳🇴' },
+  { country: 'Denmark', dial: '+45', flag: '🇩🇰' },
+  { country: 'Austria', dial: '+43', flag: '🇦🇹' },
+  { country: 'Belgium', dial: '+32', flag: '🇧🇪' },
+  { country: 'Ireland', dial: '+353', flag: '🇮🇪' },
+  { country: 'Portugal', dial: '+351', flag: '🇵🇹' },
+  { country: 'Poland', dial: '+48', flag: '🇵🇱' },
+  { country: 'Canada', dial: '+1', flag: '🇨🇦' },
+  { country: 'Australia', dial: '+61', flag: '🇦🇺' },
+  { country: 'New Zealand', dial: '+64', flag: '🇳🇿' },
+  { country: 'Singapore', dial: '+65', flag: '🇸🇬' },
+  { country: 'Malaysia', dial: '+60', flag: '🇲🇾' },
+  { country: 'Indonesia', dial: '+62', flag: '🇮🇩' },
+  { country: 'Thailand', dial: '+66', flag: '🇹🇭' },
+  { country: 'Philippines', dial: '+63', flag: '🇵🇭' },
+  { country: 'Vietnam', dial: '+84', flag: '🇻🇳' },
+  { country: 'Japan', dial: '+81', flag: '🇯🇵' },
+  { country: 'South Korea', dial: '+82', flag: '🇰🇷' },
+  { country: 'China', dial: '+86', flag: '🇨🇳' },
+  { country: 'Hong Kong', dial: '+852', flag: '🇭🇰' },
+  { country: 'Taiwan', dial: '+886', flag: '🇹🇼' },
+  { country: 'Bangladesh', dial: '+880', flag: '🇧🇩' },
+  { country: 'Nepal', dial: '+977', flag: '🇳🇵' },
+  { country: 'Sri Lanka', dial: '+94', flag: '🇱🇰' },
+  { country: 'Pakistan', dial: '+92', flag: '🇵🇰' },
+  { country: 'South Africa', dial: '+27', flag: '🇿🇦' },
+  { country: 'Nigeria', dial: '+234', flag: '🇳🇬' },
+  { country: 'Kenya', dial: '+254', flag: '🇰🇪' },
+  { country: 'Egypt', dial: '+20', flag: '🇪🇬' },
+  { country: 'Turkey', dial: '+90', flag: '🇹🇷' },
+  { country: 'Brazil', dial: '+55', flag: '🇧🇷' },
+  { country: 'Mexico', dial: '+52', flag: '🇲🇽' },
+];
+
+function findDialCountry(countryName?: string): DialCountryOption {
+  if (!countryName) return COUNTRY_DIAL_OPTIONS[0];
+  const lower = countryName.trim().toLowerCase();
+  return (
+    COUNTRY_DIAL_OPTIONS.find((c) => c.country.toLowerCase() === lower) ||
+    COUNTRY_DIAL_OPTIONS[0]
+  );
+}
 
 interface UploadedShot {
   id: string;
@@ -63,8 +129,31 @@ export default function HelpNavbarAndModal() {
     registeredUsername: '',
     complaint: '',
   });
+  const [selectedCountry, setSelectedCountry] = useState<string>('India');
+  const [dialCode, setDialCode] = useState<string>('+91');
+  const [manualDialOverride, setManualDialOverride] = useState(false);
   const [screenshots, setScreenshots] = useState<UploadedShot[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const clientCountry = detectCountryFromClient();
+      if (clientCountry) {
+        const match = findDialCountry(clientCountry);
+        setSelectedCountry(match.country);
+        setDialCode(match.dial);
+      }
+      autoDetectCountryAsync()
+        .then((geoCountry) => {
+          if (geoCountry && !manualDialOverride) {
+            const match = findDialCountry(geoCountry);
+            setSelectedCountry(match.country);
+            setDialCode(match.dial);
+          }
+        })
+        .catch(() => {});
+    } catch {}
+  }, [manualDialOverride]);
 
   const handleOpen = () => {
     setError('');
@@ -155,12 +244,16 @@ export default function HelpNavbarAndModal() {
         detectedCountry = detectCountryFromClient();
       } catch {}
 
+      const rawMobile = form.mobile.trim();
+      const formattedMobile = rawMobile.startsWith('+') ? rawMobile : `${dialCode} ${rawMobile}`;
+
       const res = await fetch(`${cloudBase}/api/help/complaint`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
-          country: detectedCountry,
+          mobile: formattedMobile,
+          country: selectedCountry || detectedCountry,
           screenshots: screenshots.map((s) => ({
             name: s.name,
             type: s.type,
@@ -282,13 +375,32 @@ export default function HelpNavbarAndModal() {
                       <label>
                         Mobile Number <span className="lxhelp-req">*</span>
                       </label>
-                      <input
-                        type="tel"
-                        required
-                        placeholder="+91 98XXXXXXXX"
-                        value={form.mobile}
-                        onChange={(e) => setForm({ ...form, mobile: e.target.value })}
-                      />
+                      <div className="lxhelp-phone-wrap">
+                        <select
+                          aria-label="Country Code"
+                          className="lxhelp-dial-select"
+                          value={selectedCountry}
+                          onChange={(e) => {
+                            const match = findDialCountry(e.target.value);
+                            setSelectedCountry(match.country);
+                            setDialCode(match.dial);
+                            setManualDialOverride(true);
+                          }}
+                        >
+                          {COUNTRY_DIAL_OPTIONS.map((opt) => (
+                            <option key={opt.country} value={opt.country}>
+                              {opt.flag} {opt.dial} ({opt.country})
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="tel"
+                          required
+                          placeholder="Enter mobile number"
+                          value={form.mobile}
+                          onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                        />
+                      </div>
                     </div>
 
                     <div className="lxhelp-field full">
