@@ -9,6 +9,8 @@ interface Props {
   onSaveVoucher: (voucherData: any) => Promise<any>;
   onBack: () => void;
   onOpenUpload: () => void;
+  onOpenAltC?: (onCreated: (newLedger: any) => void) => void;
+  isExternalModalOpen?: boolean;
 }
 
 export default function BankStatementEntryView({
@@ -17,12 +19,14 @@ export default function BankStatementEntryView({
   vouchers,
   onSaveVoucher,
   onBack,
-  onOpenUpload
+  onOpenUpload,
+  onOpenAltC,
+  isExternalModalOpen = false
 }: Props) {
   const [statementState, setStatementState] = useState<BankStatementState | null>(null);
   const [activeSide, setActiveSide] = useState<'payment' | 'receipt'>('payment');
-  
-  // Ledger search & autocomplete state
+
+  // Ledger search & opposite-side ledger list state
   const [activeEntry, setActiveEntry] = useState<BankStatementEntry | null>(null);
   const [ledgerSearch, setLedgerSearch] = useState<string>('');
   const [dropdownOpenForId, setDropdownOpenForId] = useState<string | null>(null);
@@ -38,8 +42,19 @@ export default function BankStatementEntryView({
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [bankLedgerWarning, setBankLedgerWarning] = useState<string | null>(null);
 
-  // Refs for input elements to enable keyboard navigation
+  // Refs for input elements, opposite panel click-outside detection, and keyboard scroll
   const inputRefs = useRef<{ [key: string]: HTMLInputElement | null }>({});
+  const ledgerPanelRef = useRef<HTMLDivElement | null>(null);
+  const highlightedRowRef = useRef<HTMLDivElement | null>(null);
+  const pendingAltCSearchRef = useRef<{ entryId: string; ledgerName: string } | null>(null);
+
+  const closeLedgerPanel = () => {
+    setDropdownOpenForId(null);
+    setActiveEntry(null);
+    setLedgerSearch('');
+    setHighlightedLedgerIdx(-1);
+    setUserNavigatedDropdown(false);
+  };
 
   // Verify if statement's bank ledger exists in company ledgers
   const currentBankLedger = useMemo(() => {
@@ -96,9 +111,48 @@ export default function BankStatementEntryView({
     }
   }, [toastMsg]);
 
-  // Global key listener for Esc to close or confirm modal
+  // Auto-dismiss ledger panel when an external modal (e.g. Alt+C Quick Ledger Creation) opens
+  useEffect(() => {
+    if (isExternalModalOpen) {
+      closeLedgerPanel();
+    }
+  }, [isExternalModalOpen]);
+
+  // Dismiss ledger panel when clicking anywhere outside active ledger input & opposite ledger panel
+  useEffect(() => {
+    if (!dropdownOpenForId) return;
+    const handlePointerDownOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (ledgerPanelRef.current && ledgerPanelRef.current.contains(target)) {
+        return;
+      }
+      if (target.closest('[data-bank-ledger-input="true"]')) {
+        return;
+      }
+      closeLedgerPanel();
+    };
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    return () => document.removeEventListener('mousedown', handlePointerDownOutside);
+  }, [dropdownOpenForId]);
+
+  // Keep keyboard-highlighted ledger scrolled into view inside opposite panel
+  useEffect(() => {
+    if (dropdownOpenForId && highlightedLedgerIdx >= 0 && highlightedRowRef.current) {
+      highlightedRowRef.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [dropdownOpenForId, highlightedLedgerIdx]);
+
+  // Global key listener for Esc / Alt+C / Confirm modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isExternalModalOpen) {
+        return;
+      }
+      if (e.altKey && e.key.toLowerCase() === 'c') {
+        closeLedgerPanel();
+        return;
+      }
       if (bankLedgerWarning) {
         if (e.key === 'Escape' || e.key === 'Enter') {
           e.preventDefault();
@@ -116,7 +170,7 @@ export default function BankStatementEntryView({
       } else if (dropdownOpenForId) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setDropdownOpenForId(null);
+          closeLedgerPanel();
         }
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -126,7 +180,7 @@ export default function BankStatementEntryView({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [bankLedgerWarning, pendingConfirm, dropdownOpenForId, onBack]);
+  }, [bankLedgerWarning, pendingConfirm, dropdownOpenForId, isExternalModalOpen, onBack]);
 
   // Filter ledgers for search dropdown (exclude the bank ledger itself)
   const filteredLedgers = React.useMemo(() => {
@@ -150,14 +204,70 @@ export default function BankStatementEntryView({
     }, 50);
   };
 
-  // Keyboard navigation between rows & dropdown handling
+  // Trigger Alt+C Quick Ledger Creation cleanly after closing ledger panel
+  const triggerAltCForEntry = (entry: BankStatementEntry | null) => {
+    const entryId = entry?.id || '';
+    closeLedgerPanel();
+    if (onOpenAltC) {
+      onOpenAltC((newLedger: any) => {
+        const createdName = typeof newLedger === 'string' ? newLedger : newLedger?.name;
+        if (entryId && createdName) {
+          pendingAltCSearchRef.current = { entryId, ledgerName: createdName };
+        }
+      });
+    }
+  };
+
+  // Handle input focus: open opposite-side List of Ledgers panel (or apply newly created Alt+C ledger search)
+  const handleLedgerInputFocus = (entry: BankStatementEntry, side: 'payment' | 'receipt') => {
+    if (isExternalModalOpen) return;
+    if (!checkBankLedgerBeforeAction()) {
+      return;
+    }
+    const pendingCreated = pendingAltCSearchRef.current;
+    let initialSearch = entry.selectedLedgerName || '';
+    let initialIdx = entry.selectedLedgerName ? 0 : -1;
+    let initialNavigated = false;
+    if (pendingCreated && pendingCreated.entryId === entry.id) {
+      initialSearch = pendingCreated.ledgerName;
+      initialIdx = 0;
+      initialNavigated = true;
+      pendingAltCSearchRef.current = null;
+    }
+    setActiveSide(side);
+    setActiveEntry(entry);
+    setDropdownOpenForId(entry.id);
+    setLedgerSearch(initialSearch);
+    setHighlightedLedgerIdx(initialIdx);
+    setUserNavigatedDropdown(initialNavigated);
+  };
+
+  // Handle input blur when tabbing/focusing non-input controls outside ledger panel
+  const handleLedgerInputBlur = (e: React.FocusEvent<HTMLInputElement>, entryId: string) => {
+    const nextTarget = e.relatedTarget as HTMLElement | null;
+    if (nextTarget && ledgerPanelRef.current && ledgerPanelRef.current.contains(nextTarget)) {
+      return;
+    }
+    if (nextTarget && nextTarget.closest('[data-bank-ledger-input="true"]')) {
+      return;
+    }
+    setDropdownOpenForId(prev => (prev === entryId ? null : prev));
+  };
+
+  // Keyboard navigation between rows & opposite-side ledger list handling
   const handleInputKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
     entry: BankStatementEntry,
     list: BankStatementEntry[],
     index: number
   ) => {
-    // If dropdown is open for this row
+    if (e.altKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      e.nativeEvent.stopPropagation();
+      triggerAltCForEntry(entry);
+      return;
+    }
+    // If ledger list panel is open for this row
     if (dropdownOpenForId === entry.id) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -185,7 +295,7 @@ export default function BankStatementEntryView({
         e.preventDefault();
         const hasTyped = (ledgerSearch || '').trim().length > 0;
 
-        // If the user typed to search OR explicitly navigated the dropdown list with arrow keys:
+        // If the user typed to search OR explicitly navigated the ledger list with arrow keys:
         if ((hasTyped || userNavigatedDropdown) && filteredLedgers.length > 0) {
           const targetIdx = highlightedLedgerIdx >= 0 ? highlightedLedgerIdx : 0;
           const selected = filteredLedgers[targetIdx];
@@ -196,10 +306,7 @@ export default function BankStatementEntryView({
         }
 
         // Blank cursor / no search typed and no arrow key selection -> Skip to next entry!
-        setDropdownOpenForId(null);
-        setLedgerSearch('');
-        setHighlightedLedgerIdx(-1);
-        setUserNavigatedDropdown(false);
+        closeLedgerPanel();
         if (index < list.length - 1) {
           focusInput(list[index + 1].id);
         }
@@ -207,17 +314,11 @@ export default function BankStatementEntryView({
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        setDropdownOpenForId(null);
-        setLedgerSearch('');
-        setHighlightedLedgerIdx(-1);
-        setUserNavigatedDropdown(false);
+        closeLedgerPanel();
         return;
       }
       if (e.key === 'Tab') {
-        setDropdownOpenForId(null);
-        setLedgerSearch('');
-        setHighlightedLedgerIdx(-1);
-        setUserNavigatedDropdown(false);
+        closeLedgerPanel();
         if (!e.shiftKey && index < list.length - 1) {
           e.preventDefault();
           focusInput(list[index + 1].id);
@@ -229,7 +330,7 @@ export default function BankStatementEntryView({
       }
     }
 
-    // If dropdown is NOT open:
+    // If ledger list is NOT open:
     if (e.key === 'Enter') {
       e.preventDefault();
       if (index < list.length - 1) {
@@ -248,13 +349,13 @@ export default function BankStatementEntryView({
     }
   };
 
-  // When a ledger is picked from dropdown
+  // When a ledger is picked from ledger list
   const handleSelectLedger = (entry: BankStatementEntry, ledger: any) => {
     if (!checkBankLedgerBeforeAction()) {
-      setDropdownOpenForId(null);
+      closeLedgerPanel();
       return;
     }
-    setDropdownOpenForId(null);
+    closeLedgerPanel();
     setPendingConfirm({
       entry,
       ledger
@@ -267,9 +368,9 @@ export default function BankStatementEntryView({
 
     const { entry, ledger } = pendingConfirm;
     const isPayment = entry.type === 'payment';
-    
+
     // Ensure bank ledger exists in company ledgers
-    const bankLedger = ledgers.find(l => l.id === statementState.bankLedgerId) || 
+    const bankLedger = ledgers.find(l => l.id === statementState.bankLedgerId) ||
       ledgers.find(l => statementState.bankAccountNo && l.accountNo && String(l.accountNo).trim() === String(statementState.bankAccountNo).trim()) ||
       ledgers.find(l => l.name.toLowerCase() === statementState.bankLedgerName.toLowerCase());
 
@@ -433,6 +534,204 @@ export default function BankStatementEntryView({
   const payments = statementState.payments || [];
   const receipts = statementState.receipts || [];
 
+  const resolvedActiveEntry = useMemo(() => {
+    if (!dropdownOpenForId) return null;
+    return (
+      payments.find(e => e.id === dropdownOpenForId) ||
+      receipts.find(e => e.id === dropdownOpenForId) ||
+      activeEntry
+    );
+  }, [dropdownOpenForId, payments, receipts, activeEntry]);
+
+  // Shared Tally-style Opposite-Side List of Ledgers panel
+  // (Displayed on Receipt side when selecting Payment ledger, and on Payment side when selecting Receipt ledger)
+  const renderOppositeLedgerPanel = (entrySide: 'payment' | 'receipt') => {
+    if (isExternalModalOpen || !dropdownOpenForId || !resolvedActiveEntry || activeSide !== entrySide) {
+      return null;
+    }
+    const accentColor = entrySide === 'payment' ? '#991b1b' : '#15803d';
+    const highlightBg = entrySide === 'payment' ? '#1c5282' : '#15803d';
+
+    return (
+      <div
+        ref={ledgerPanelRef}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 50,
+          background: '#eef2f7',
+          borderLeft: entrySide === 'payment' ? '2px solid #1c5282' : 'none',
+          borderRight: entrySide === 'receipt' ? '2px solid #15803d' : 'none',
+          display: 'flex',
+          flexDirection: 'column',
+          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)'
+        }}
+      >
+        {/* Tally Panel Header */}
+        <div
+          style={{
+            background: '#1c5282',
+            color: '#ffffff',
+            padding: '8px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderBottom: '2px solid #0f172a'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontWeight: 'bold', fontSize: 13 }}>
+              📋 List of Ledgers ({filteredLedgers.length})
+            </span>
+            <span
+              style={{
+                background: accentColor,
+                color: '#ffffff',
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '2px 7px',
+                borderRadius: 4,
+                letterSpacing: 0.3
+              }}
+            >
+              {entrySide === 'payment' ? 'FOR PAYMENT (Dr)' : 'FOR RECEIPT (Cr)'}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              closeLedgerPanel();
+            }}
+            style={{
+              background: 'rgba(255,255,255,0.14)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.3)',
+              borderRadius: 4,
+              padding: '2px 8px',
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            ✕ Close (Esc)
+          </button>
+        </div>
+
+        {/* Active Row Context Bar */}
+        <div
+          style={{
+            background: '#f8fafc',
+            borderBottom: '1px solid #cbd5e1',
+            padding: '6px 14px',
+            fontSize: 11.5,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10
+          }}
+        >
+          <div style={{ color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <strong style={{ color: '#0f172a' }}>{resolvedActiveEntry.date}</strong>
+            <span style={{ margin: '0 6px', color: '#94a3b8' }}>|</span>
+            <span title={resolvedActiveEntry.narration}>{resolvedActiveEntry.narration}</span>
+          </div>
+          <div style={{ fontWeight: 'bold', color: accentColor, whiteSpace: 'nowrap' }}>
+            ₹{resolvedActiveEntry.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        </div>
+
+        {/* Alt+C Quick Create Strip */}
+        <div
+          onMouseDown={(e) => {
+            e.preventDefault();
+            triggerAltCForEntry(resolvedActiveEntry);
+          }}
+          style={{
+            padding: '6px 14px',
+            color: '#8B4000',
+            fontSize: 11.5,
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            background: '#fffbe6',
+            borderBottom: '1px solid #f0d060',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}
+        >
+          <span>⚡ Alt+C: Create New Ledger</span>
+          {ledgerSearch.trim() && (
+            <span style={{ fontSize: 11, color: '#0369a1', fontWeight: 600 }}>
+              Filter: &quot;{ledgerSearch}&quot;
+            </span>
+          )}
+        </div>
+
+        {/* Scrollable Ledger Accounts List */}
+        <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff' }}>
+          {filteredLedgers.length === 0 ? (
+            <div style={{ padding: '28px 16px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
+              <div style={{ marginBottom: 6 }}>No ledger found matching &quot;{ledgerSearch}&quot;</div>
+              <div style={{ fontSize: 11, color: '#8B4000', fontWeight: 600 }}>
+                Press <strong>Alt+C</strong> or click above to create a new ledger immediately.
+              </div>
+            </div>
+          ) : (
+            filteredLedgers.map((l, lIdx) => {
+              const isHighlighted = highlightedLedgerIdx === lIdx;
+              return (
+                <div
+                  key={l.id}
+                  ref={isHighlighted ? highlightedRowRef : null}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    handleSelectLedger(resolvedActiveEntry, l);
+                  }}
+                  onMouseEnter={() => {
+                    setHighlightedLedgerIdx(lIdx);
+                    setUserNavigatedDropdown(true);
+                  }}
+                  style={{
+                    padding: '7px 14px',
+                    fontSize: 12.5,
+                    cursor: 'pointer',
+                    background: isHighlighted ? highlightBg : lIdx % 2 === 0 ? '#ffffff' : '#f8fafc',
+                    color: isHighlighted ? '#ffffff' : '#0f172a',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    borderBottom: '1px solid #f1f5f9'
+                  }}
+                >
+                  <span style={{ fontWeight: isHighlighted ? 700 : 500 }}>{l.name}</span>
+                  <span style={{ fontSize: 11, opacity: isHighlighted ? 0.9 : 0.72 }}>{l.groupName}</span>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Bottom Shortcut Hint */}
+        <div
+          style={{
+            background: '#e2e8f0',
+            borderTop: '1px solid #cbd5e1',
+            padding: '5px 14px',
+            fontSize: 10.5,
+            color: '#475569',
+            display: 'flex',
+            justifyContent: 'space-between'
+          }}
+        >
+          <span>↑↓ Navigate &nbsp;|&nbsp; Enter: Select &amp; Save &nbsp;|&nbsp; Esc: Close</span>
+          <span>Click anywhere outside to close</span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div style={{
       height: 'calc(100vh - 40px)',
@@ -551,8 +850,12 @@ export default function BankStatementEntryView({
           display: 'flex',
           flexDirection: 'column',
           borderRight: '2px solid #cbd5e1',
-          background: '#ffffff'
+          background: '#ffffff',
+          position: 'relative',
+          overflow: 'hidden'
         }}>
+          {/* Opposite-side Ledger List shown over Payments column when selecting a Receipt ledger */}
+          {renderOppositeLedgerPanel('receipt')}
           {/* Section Header */}
           <div style={{
             background: '#991b1b',
@@ -633,21 +936,19 @@ export default function BankStatementEntryView({
                   <div style={{ position: 'relative', paddingRight: 10 }}>
                     <input
                       ref={el => { inputRefs.current[entry.id] = el; }}
+                      data-bank-ledger-input="true"
                       type="text"
                       placeholder="Select Ledger (Type to search)..."
                       value={dropdownOpenForId === entry.id ? ledgerSearch : (entry.selectedLedgerName || '')}
-                      onFocus={() => {
-                        if (!checkBankLedgerBeforeAction()) {
-                          return;
-                        }
-                        setActiveSide('payment');
-                        setDropdownOpenForId(entry.id);
-                        setLedgerSearch(entry.selectedLedgerName || '');
-                        setHighlightedLedgerIdx(entry.selectedLedgerName ? 0 : -1);
-                        setUserNavigatedDropdown(false);
-                      }}
+                      onFocus={() => handleLedgerInputFocus(entry, 'payment')}
+                      onBlur={(e) => handleLedgerInputBlur(e, entry.id)}
                       onChange={(e) => {
                         const val = e.target.value;
+                        if (dropdownOpenForId !== entry.id) {
+                          setActiveSide('payment');
+                          setActiveEntry(entry);
+                          setDropdownOpenForId(entry.id);
+                        }
                         setLedgerSearch(val);
                         setHighlightedLedgerIdx(val.trim() ? 0 : -1);
                         setUserNavigatedDropdown(false);
@@ -658,62 +959,12 @@ export default function BankStatementEntryView({
                         padding: '5px 8px',
                         fontSize: 12,
                         borderRadius: 4,
-                        border: '1.5px solid #0284c7',
-                        background: '#ffffff',
+                        border: dropdownOpenForId === entry.id ? '2px solid #0284c7' : '1.5px solid #0284c7',
+                        background: dropdownOpenForId === entry.id ? '#f0f9ff' : '#ffffff',
                         outline: 'none',
                         boxShadow: dropdownOpenForId === entry.id ? '0 0 0 2px rgba(2, 132, 199, 0.3)' : 'none'
                       }}
                     />
-
-                    {/* Autocomplete Dropdown */}
-                    {dropdownOpenForId === entry.id && (
-                      <div style={{
-                        position: 'absolute',
-                        top: '100%',
-                        left: 0,
-                        right: 10,
-                        maxHeight: 220,
-                        overflowY: 'auto',
-                        background: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 4,
-                        boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
-                        zIndex: 9999,
-                        marginTop: 2
-                      }}>
-                        {filteredLedgers.length === 0 ? (
-                          <div style={{ padding: '8px 12px', color: '#94a3b8', fontSize: 11 }}>
-                            No ledger found matching &quot;{ledgerSearch}&quot;
-                          </div>
-                        ) : (
-                          filteredLedgers.map((l, lIdx) => (
-                            <div
-                              key={l.id}
-                              onMouseDown={(e) => {
-                                e.preventDefault(); // prevent blur
-                                handleSelectLedger(entry, l);
-                              }}
-                              onMouseEnter={() => {
-                                setHighlightedLedgerIdx(lIdx);
-                                setUserNavigatedDropdown(true);
-                              }}
-                              style={{
-                                padding: '6px 10px',
-                                fontSize: 12,
-                                cursor: 'pointer',
-                                background: highlightedLedgerIdx === lIdx ? '#0284c7' : '#ffffff',
-                                color: highlightedLedgerIdx === lIdx ? '#ffffff' : '#1e293b',
-                                display: 'flex',
-                                justifyContent: 'space-between'
-                              }}
-                            >
-                              <span style={{ fontWeight: 500 }}>{l.name}</span>
-                              <span style={{ fontSize: 10, opacity: 0.8 }}>{l.groupName}</span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
                   </div>
 
                   {/* Amount: Clean Text (Red Accent) */}
@@ -736,8 +987,12 @@ export default function BankStatementEntryView({
           flex: 1,
           display: 'flex',
           flexDirection: 'column',
-          background: '#ffffff'
+          background: '#ffffff',
+          position: 'relative',
+          overflow: 'hidden'
         }}>
+          {/* Opposite-side Ledger List shown over Receipts column when selecting a Payment ledger */}
+          {renderOppositeLedgerPanel('payment')}
           {/* Section Header */}
           <div style={{
             background: '#15803d',
@@ -818,21 +1073,19 @@ export default function BankStatementEntryView({
                   <div style={{ position: 'relative', paddingRight: 10 }}>
                     <input
                       ref={el => { inputRefs.current[entry.id] = el; }}
+                      data-bank-ledger-input="true"
                       type="text"
                       placeholder="Select Ledger (Type to search)..."
                       value={dropdownOpenForId === entry.id ? ledgerSearch : (entry.selectedLedgerName || '')}
-                      onFocus={() => {
-                        if (!checkBankLedgerBeforeAction()) {
-                          return;
-                        }
-                        setActiveSide('receipt');
-                        setDropdownOpenForId(entry.id);
-                        setLedgerSearch(entry.selectedLedgerName || '');
-                        setHighlightedLedgerIdx(entry.selectedLedgerName ? 0 : -1);
-                        setUserNavigatedDropdown(false);
-                      }}
+                      onFocus={() => handleLedgerInputFocus(entry, 'receipt')}
+                      onBlur={(e) => handleLedgerInputBlur(e, entry.id)}
                       onChange={(e) => {
                         const val = e.target.value;
+                        if (dropdownOpenForId !== entry.id) {
+                          setActiveSide('receipt');
+                          setActiveEntry(entry);
+                          setDropdownOpenForId(entry.id);
+                        }
                         setLedgerSearch(val);
                         setHighlightedLedgerIdx(val.trim() ? 0 : -1);
                         setUserNavigatedDropdown(false);
@@ -843,62 +1096,12 @@ export default function BankStatementEntryView({
                         padding: '5px 8px',
                         fontSize: 12,
                         borderRadius: 4,
-                        border: '1.5px solid #16a34a',
-                        background: '#ffffff',
+                        border: dropdownOpenForId === entry.id ? '2px solid #16a34a' : '1.5px solid #16a34a',
+                        background: dropdownOpenForId === entry.id ? '#f0fdf4' : '#ffffff',
                         outline: 'none',
                         boxShadow: dropdownOpenForId === entry.id ? '0 0 0 2px rgba(22, 163, 74, 0.3)' : 'none'
                       }}
                     />
-
-                    {/* Autocomplete Dropdown */}
-                    {dropdownOpenForId === entry.id && (
-                      <div style={{
-                        position: 'absolute',
-                        top: '100%',
-                        left: 0,
-                        right: 10,
-                        maxHeight: 220,
-                        overflowY: 'auto',
-                        background: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 4,
-                        boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
-                        zIndex: 9999,
-                        marginTop: 2
-                      }}>
-                        {filteredLedgers.length === 0 ? (
-                          <div style={{ padding: '8px 12px', color: '#94a3b8', fontSize: 11 }}>
-                            No ledger found matching &quot;{ledgerSearch}&quot;
-                          </div>
-                        ) : (
-                          filteredLedgers.map((l, lIdx) => (
-                            <div
-                              key={l.id}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                handleSelectLedger(entry, l);
-                              }}
-                              onMouseEnter={() => {
-                                setHighlightedLedgerIdx(lIdx);
-                                setUserNavigatedDropdown(true);
-                              }}
-                              style={{
-                                padding: '6px 10px',
-                                fontSize: 12,
-                                cursor: 'pointer',
-                                background: highlightedLedgerIdx === lIdx ? '#16a34a' : '#ffffff',
-                                color: highlightedLedgerIdx === lIdx ? '#ffffff' : '#1e293b',
-                                display: 'flex',
-                                justifyContent: 'space-between'
-                              }}
-                            >
-                              <span style={{ fontWeight: 500 }}>{l.name}</span>
-                              <span style={{ fontSize: 10, opacity: 0.8 }}>{l.groupName}</span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
                   </div>
 
                   {/* Amount: Clean Text (Green Accent) */}

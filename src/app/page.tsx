@@ -5232,6 +5232,8 @@ export default function App() {
                 onSaveVoucher={saveVoucher}
                 onBack={goBack}
                 onOpenUpload={() => setShowBankUploadModal(true)}
+                onOpenAltC={(onCreated) => handleOpenAltC({ fieldType: 'ledger', onCreated })}
+                isExternalModalOpen={Boolean(altCCtx || showBankUploadModal || showCompanySelect || showDate || showPeriod || showFeatures || showExportModal || showEmailModal || showGST)}
               />
             )}
             {screen === 'DAY_BOOK' && <DayBookView vouchers={filteredVouchers.filter(v => v.type !== 'Sales Quotation' && v.type !== 'Quotation')} currentPeriod={currentPeriod} onBack={goBack} onDrillDown={v => { nav('VOUCHER_ENTRY', v); setActiveVoucher(v.type as VoucherTypeKey); }} />}
