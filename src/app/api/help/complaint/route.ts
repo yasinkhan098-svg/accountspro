@@ -68,18 +68,38 @@ export async function POST(req: Request) {
       });
     }
 
-    // Resolve customer's registered country if available
-    let resolvedCountry = String(body.country || '').trim();
+    // Strictly verify that the customer is already registered in LedgerX ERP database
+    // (All plans are allowed: Free Trial, Monthly, Yearly, Lifetime — active or expired)
+    const cleanUser = registeredUsername.trim().toLowerCase();
+    let matchedUsers: any[] = [];
     try {
-      const cleanUser = registeredUsername.toLowerCase();
-      const matchedUsers: any[] = await prisma.$queryRawUnsafe(
-        `SELECT "country" FROM "User" WHERE LOWER("email") = ? LIMIT 1`,
+      matchedUsers = await prisma.$queryRawUnsafe(
+        `SELECT "id", "email", "country", "plan", "paymentStatus" FROM "User" WHERE LOWER(TRIM("email")) = ? LIMIT 1`,
         cleanUser
       );
-      if (matchedUsers && matchedUsers.length > 0 && matchedUsers[0].country) {
-        resolvedCountry = String(matchedUsers[0].country);
-      }
-    } catch (_) {}
+    } catch (lookupErr: any) {
+      console.error('Help complaint user verification error:', lookupErr);
+      return NextResponse.json(
+        { error: 'Could not verify account registration right now. Please try again.' },
+        { status: 500, headers: corsHeaders }
+      );
+    }
+
+    if (!matchedUsers || matchedUsers.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            'This Registered Username / Email is not registered on LedgerX ERP. Please register your account on www.ledgerxerp.com first, and then submit your complaint.',
+          code: 'NOT_REGISTERED',
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+
+    let resolvedCountry = String(body.country || '').trim();
+    if (matchedUsers[0]?.country) {
+      resolvedCountry = String(matchedUsers[0].country);
+    }
 
     if (!resolvedCountry) {
       const cfCountry = req.headers.get('cf-ipcountry') || req.headers.get('x-vercel-ip-country') || '';

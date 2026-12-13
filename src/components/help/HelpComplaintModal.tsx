@@ -414,6 +414,9 @@ export default function HelpNavbarAndModal() {
                         value={form.registeredUsername}
                         onChange={(e) => setForm({ ...form, registeredUsername: e.target.value })}
                       />
+                      <span style={{ fontSize: 11, color: '#64748b' }}>
+                        Only registered LedgerX ERP users (Free Trial, Paid, or Expired plans) can submit a complaint.
+                      </span>
                     </div>
 
                     <div className="lxhelp-field full">
