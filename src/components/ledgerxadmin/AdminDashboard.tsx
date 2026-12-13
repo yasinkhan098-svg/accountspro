@@ -11,6 +11,7 @@ import {
   Copy,
   Check,
   SlidersHorizontal,
+  Download,
 } from 'lucide-react';
 import {
   AdminUserSession,
@@ -23,6 +24,7 @@ import {
 import CustomerManageDrawer from './CustomerManageDrawer';
 import ComplaintsInboxTab from './ComplaintsInboxTab';
 import StaffRolesManager from './StaffRolesManager';
+import { exportCustomersToExcel } from './exportCustomersExcel';
 
 interface AdminDashboardProps {
   session: AdminUserSession;
@@ -30,10 +32,53 @@ interface AdminDashboardProps {
   onLogout: () => void;
 }
 
+type PlanFilterType = 'ALL' | 'PAID' | 'TRIAL' | 'EXPIRED' | 'PENDING';
+
 export default function AdminDashboard({ session, token, onLogout }: AdminDashboardProps) {
   const canViewCustomers = session.isSuperAdmin || session.permissions.view_customers;
+  const canViewLicenseKeys = session.isSuperAdmin || session.permissions.view_license_keys;
+  const canCustomerActions = session.isSuperAdmin || session.permissions.allow_customer_actions;
   const canViewComplaints = session.isSuperAdmin || session.permissions.manage_complaints;
   const canManageStaff = session.isSuperAdmin || session.permissions.manage_staff;
+
+  const allowedPlans = useMemo(() => {
+    if (session.isSuperAdmin) {
+      return {
+        all_plans: true,
+        paid_only: true,
+        free_trial: true,
+        expired_plan: true,
+        pending_plan: true,
+      };
+    }
+    return session.permissions.allowedPlans || {
+      all_plans: true,
+      paid_only: true,
+      free_trial: true,
+      expired_plan: true,
+      pending_plan: true,
+    };
+  }, [session]);
+
+  const availablePlanFilters = useMemo(() => {
+    const list: Array<{ key: PlanFilterType; label: string }> = [];
+    if (allowedPlans.all_plans) {
+      list.push({ key: 'ALL', label: 'All Plans' });
+    }
+    if (allowedPlans.all_plans || allowedPlans.paid_only) {
+      list.push({ key: 'PAID', label: 'Paid Only' });
+    }
+    if (allowedPlans.all_plans || allowedPlans.free_trial) {
+      list.push({ key: 'TRIAL', label: 'Free Trial' });
+    }
+    if (allowedPlans.all_plans || allowedPlans.expired_plan) {
+      list.push({ key: 'EXPIRED', label: 'Expired' });
+    }
+    if (allowedPlans.all_plans || allowedPlans.pending_plan) {
+      list.push({ key: 'PENDING', label: 'Pending' });
+    }
+    return list;
+  }, [allowedPlans]);
 
   const initialTab = canViewCustomers
     ? 'customers'
@@ -43,17 +88,31 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
 
   const [activeMainTab, setActiveMainTab] = useState<'customers' | 'complaints' | 'staff'>(initialTab);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [countries, setCountries] = useState<CountrySummary[]>([]);
+  const [registeredCountriesForStaff, setRegisteredCountriesForStaff] = useState<
+    Array<{ country: string; count: number }>
+  >([]);
   const [complaints, setComplaints] = useState<SupportComplaintRecord[]>([]);
   const [staff, setStaff] = useState<StaffUserRecord[]>([]);
 
-  // Country selector: defaults to 'ALL' or auto-selected country
   const [selectedCountry, setSelectedCountry] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [planFilter, setPlanFilter] = useState<'ALL' | 'PAID' | 'TRIAL' | 'EXPIRED' | 'PENDING'>('ALL');
+  const [planFilter, setPlanFilter] = useState<PlanFilterType>(
+    availablePlanFilters[0]?.key || 'ALL'
+  );
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (
+      availablePlanFilters.length > 0 &&
+      !availablePlanFilters.some((f) => f.key === planFilter)
+    ) {
+      setPlanFilter(availablePlanFilters[0].key);
+    }
+  }, [availablePlanFilters, planFilter]);
 
   const loadAllData = useCallback(async () => {
     setLoading(true);
@@ -92,7 +151,10 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
           fetch('/api/ledgerxadmin/staff', { headers, cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
-              if (d) setStaff(d.staff || []);
+              if (d) {
+                setStaff(d.staff || []);
+                setRegisteredCountriesForStaff(d.registeredCountries || []);
+              }
             })
         );
       }
@@ -107,19 +169,25 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
     loadAllData();
   }, [loadAllData]);
 
-  // If currently selected country disappears (e.g. edited), fall back safely
+  // If staff has only 1 allowed country, auto-select it cleanly; if selected disappears, reset safely
   useEffect(() => {
+    if (countries.length === 1 && !session.isSuperAdmin && session.permissions.countryAccessMode === 'SELECTED') {
+      setSelectedCountry(countries[0].country);
+      return;
+    }
     if (selectedCountry !== 'ALL' && countries.length > 0 && !countries.some((c) => c.country === selectedCountry)) {
       setSelectedCountry('ALL');
     }
-  }, [countries, selectedCountry]);
+  }, [countries, selectedCountry, session]);
 
   const filteredCustomers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return customers.filter((c) => {
       if (selectedCountry !== 'ALL' && c.country !== selectedCountry) return false;
       if (planFilter === 'PAID') {
-        const isPaid = ['MONTHLY', 'YEARLY', 'LIFETIME', 'PRO', 'ENTERPRISE'].includes(c.plan) && c.paymentStatus === 'SUCCESS';
+        const isPaid =
+          ['MONTHLY', 'YEARLY', 'LIFETIME', 'PRO', 'ENTERPRISE'].includes(c.plan) &&
+          c.paymentStatus === 'SUCCESS';
         if (!isPaid) return false;
       } else if (planFilter === 'TRIAL') {
         if (c.plan !== 'TRIAL') return false;
@@ -135,10 +203,10 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
         c.email.toLowerCase().includes(q) ||
         c.mobile.toLowerCase().includes(q) ||
         c.address.toLowerCase().includes(q) ||
-        (c.licenseKey || '').toLowerCase().includes(q)
+        (canViewLicenseKeys && (c.licenseKey || '').toLowerCase().includes(q))
       );
     });
-  }, [customers, selectedCountry, planFilter, searchQuery]);
+  }, [customers, selectedCountry, planFilter, searchQuery, canViewLicenseKeys]);
 
   const activeStats = useMemo(() => {
     const scope = selectedCountry === 'ALL' ? customers : customers.filter((c) => c.country === selectedCountry);
@@ -163,6 +231,31 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1500);
   };
+
+  const handleExportExcel = async () => {
+    if (filteredCustomers.length === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const planLabel = availablePlanFilters.find((f) => f.key === planFilter)?.label || planFilter;
+      await exportCustomersToExcel({
+        customers: filteredCustomers,
+        countryLabel: selectedCountry === 'ALL' ? 'All Allowed Countries' : selectedCountry,
+        planLabel,
+        exportedBy: session.name,
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Failed to export Excel');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const showAllCountriesPill =
+    session.isSuperAdmin ||
+    session.permissions.countryAccessMode === 'ALL' ||
+    countries.length > 1;
+
+  const emptyTableColSpan = 4 + (canViewLicenseKeys ? 1 : 0) + (canCustomerActions ? 1 : 0);
 
   return (
     <div className="lxadmin-root">
@@ -244,57 +337,67 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
             <div className="lxadmin-kpi-grid">
               <div className="lxadmin-kpi-card">
                 <div className="lxadmin-kpi-label">
-                  {selectedCountry === 'ALL' ? 'Total Global Users' : `${getCountryFlag(selectedCountry)} ${selectedCountry} Users`}
+                  {selectedCountry === 'ALL'
+                    ? 'Total Visible Users'
+                    : `${getCountryFlag(selectedCountry)} ${selectedCountry} Users`}
                 </div>
                 <div className="lxadmin-kpi-val">{activeStats.total}</div>
-                <div className="lxadmin-kpi-sub">Active across {countries.length} registered countries</div>
+                <div className="lxadmin-kpi-sub">Across {countries.length} authorized country group(s)</div>
               </div>
 
-              <div className="lxadmin-kpi-card">
-                <div className="lxadmin-kpi-label">Paid Subscribers</div>
-                <div className="lxadmin-kpi-val" style={{ color: '#047857' }}>
-                  {activeStats.paid}
+              {(allowedPlans.all_plans || allowedPlans.paid_only) && (
+                <div className="lxadmin-kpi-card">
+                  <div className="lxadmin-kpi-label">Paid Subscribers</div>
+                  <div className="lxadmin-kpi-val" style={{ color: '#047857' }}>
+                    {activeStats.paid}
+                  </div>
+                  <div className="lxadmin-kpi-sub">Monthly, Yearly &amp; Lifetime Plans</div>
                 </div>
-                <div className="lxadmin-kpi-sub">Monthly, Yearly &amp; Lifetime Plans</div>
-              </div>
+              )}
 
-              <div className="lxadmin-kpi-card">
-                <div className="lxadmin-kpi-label">Free Trial Users</div>
-                <div className="lxadmin-kpi-val" style={{ color: '#b45309' }}>
-                  {activeStats.trial}
+              {(allowedPlans.all_plans || allowedPlans.free_trial) && (
+                <div className="lxadmin-kpi-card">
+                  <div className="lxadmin-kpi-label">Free Trial Users</div>
+                  <div className="lxadmin-kpi-val" style={{ color: '#b45309' }}>
+                    {activeStats.trial}
+                  </div>
+                  <div className="lxadmin-kpi-sub">Active 7-Day Free Trials</div>
                 </div>
-                <div className="lxadmin-kpi-sub">Active 7-Day Free Trials</div>
-              </div>
+              )}
 
-              <div className="lxadmin-kpi-card">
-                <div className="lxadmin-kpi-label">Expired Subscriptions</div>
-                <div className="lxadmin-kpi-val" style={{ color: '#b91c1c' }}>
-                  {activeStats.expired}
+              {(allowedPlans.all_plans || allowedPlans.expired_plan) && (
+                <div className="lxadmin-kpi-card">
+                  <div className="lxadmin-kpi-label">Expired Subscriptions</div>
+                  <div className="lxadmin-kpi-val" style={{ color: '#b91c1c' }}>
+                    {activeStats.expired}
+                  </div>
+                  <div className="lxadmin-kpi-sub">Needs renewal or follow-up</div>
                 </div>
-                <div className="lxadmin-kpi-sub">Needs renewal or follow-up</div>
-              </div>
+              )}
             </div>
 
-            {/* Dynamic Country-Wise Tabs (ONLY registered countries appear!) */}
+            {/* Dynamic Country-Wise Tabs (ONLY registered & permitted countries appear!) */}
             <div className="lxadmin-country-strip">
               <div style={{ fontSize: 12, fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                🌍 Registered Countries (Auto-Appears Only When Customers Register From That Country)
+                🌍 Registered Countries (Showing Only Permitted Countries with Active Registrations)
               </div>
 
               {countries.length === 0 ? (
                 <div style={{ fontSize: 13, color: '#64748b', marginTop: 10 }}>
-                  No customer registrations found yet. Countries will automatically appear here as soon as users register.
+                  No matching customer registrations found for your assigned country/plan scope.
                 </div>
               ) : (
                 <div className="lxadmin-country-pills">
-                  <button
-                    type="button"
-                    className={`lxadmin-country-pill ${selectedCountry === 'ALL' ? 'active' : ''}`}
-                    onClick={() => setSelectedCountry('ALL')}
-                  >
-                    <span>🌐 All Active Countries</span>
-                    <span className="lxadmin-pill-count">{customers.length}</span>
-                  </button>
+                  {showAllCountriesPill && (
+                    <button
+                      type="button"
+                      className={`lxadmin-country-pill ${selectedCountry === 'ALL' ? 'active' : ''}`}
+                      onClick={() => setSelectedCountry('ALL')}
+                    >
+                      <span>🌐 All Active Countries</span>
+                      <span className="lxadmin-pill-count">{customers.length}</span>
+                    </button>
+                  )}
 
                   {countries.map((c) => (
                     <button
@@ -306,9 +409,7 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
                       <span>
                         {getCountryFlag(c.country)} {c.country}
                       </span>
-                      <span className="lxadmin-pill-count">
-                        {c.total} ({c.paid} Paid / {c.trial} Free)
-                      </span>
+                      <span className="lxadmin-pill-count">{c.total}</span>
                     </button>
                   ))}
                 </div>
@@ -326,31 +427,43 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
                   />
                   <input
                     type="text"
-                    placeholder="Search name, mobile, email, company, address, or license key..."
+                    placeholder={
+                      canViewLicenseKeys
+                        ? 'Search name, mobile, email, company, address, or license key...'
+                        : 'Search name, mobile, email, company, or address...'
+                    }
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {(['ALL', 'PAID', 'TRIAL', 'EXPIRED', 'PENDING'] as const).map((f) => (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {availablePlanFilters.map((f) => (
                     <button
-                      key={f}
+                      key={f.key}
                       type="button"
-                      className={`lxadmin-btn ${planFilter === f ? 'lxadmin-btn-primary' : ''}`}
-                      onClick={() => setPlanFilter(f)}
+                      className={`lxadmin-btn ${planFilter === f.key ? 'lxadmin-btn-primary' : ''}`}
+                      onClick={() => setPlanFilter(f.key)}
                     >
-                      {f === 'ALL'
-                        ? 'All Plans'
-                        : f === 'PAID'
-                        ? 'Paid Only'
-                        : f === 'TRIAL'
-                        ? 'Free Trial'
-                        : f === 'EXPIRED'
-                        ? 'Expired'
-                        : 'Pending'}
+                      {f.label}
                     </button>
                   ))}
+
+                  <button
+                    type="button"
+                    className="lxadmin-btn"
+                    style={{
+                      background: '#047857',
+                      borderColor: '#047857',
+                      color: '#ffffff',
+                    }}
+                    disabled={filteredCustomers.length === 0 || exporting}
+                    onClick={handleExportExcel}
+                    title="Export currently filtered data to Excel (License Key & Action columns excluded)"
+                  >
+                    <Download size={14} />
+                    <span>{exporting ? 'Exporting...' : `Export Excel (${filteredCustomers.length})`}</span>
+                  </button>
                 </div>
               </div>
 
@@ -362,14 +475,14 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
                       <th>Contact (Mobile &amp; Email)</th>
                       <th>Country &amp; Address</th>
                       <th>Plan &amp; Validity</th>
-                      <th>Registration / License Key</th>
-                      <th>Action</th>
+                      {canViewLicenseKeys && <th>Registration / License Key</th>}
+                      {canCustomerActions && <th>Action</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {filteredCustomers.length === 0 ? (
                       <tr>
-                        <td colSpan={6} style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>
+                        <td colSpan={emptyTableColSpan} style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>
                           No matching customers found in this view.
                         </td>
                       </tr>
@@ -432,44 +545,48 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
                               </div>
                             </td>
 
-                            <td>
-                              {c.licenseKey ? (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <code
-                                    style={{
-                                      background: '#f1f5f9',
-                                      padding: '3px 8px',
-                                      borderRadius: 6,
-                                      fontSize: 12,
-                                      fontWeight: 700,
-                                    }}
-                                  >
-                                    {c.licenseKey}
-                                  </code>
-                                  <button
-                                    type="button"
-                                    className="lxadmin-btn"
-                                    style={{ padding: '4px 7px' }}
-                                    onClick={() => handleCopyKey(c.id, c.licenseKey!)}
-                                    title="Copy License Key"
-                                  >
-                                    {copiedId === c.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
-                                  </button>
-                                </div>
-                              ) : (
-                                <span style={{ color: '#94a3b8', fontSize: 12 }}>—</span>
-                              )}
-                            </td>
+                            {canViewLicenseKeys && (
+                              <td>
+                                {c.licenseKey ? (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <code
+                                      style={{
+                                        background: '#f1f5f9',
+                                        padding: '3px 8px',
+                                        borderRadius: 6,
+                                        fontSize: 12,
+                                        fontWeight: 700,
+                                      }}
+                                    >
+                                      {c.licenseKey}
+                                    </code>
+                                    <button
+                                      type="button"
+                                      className="lxadmin-btn"
+                                      style={{ padding: '4px 7px' }}
+                                      onClick={() => handleCopyKey(c.id, c.licenseKey!)}
+                                      title="Copy License Key"
+                                    >
+                                      {copiedId === c.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} />}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span style={{ color: '#94a3b8', fontSize: 12 }}>—</span>
+                                )}
+                              </td>
+                            )}
 
-                            <td>
-                              <button
-                                type="button"
-                                className="lxadmin-btn lxadmin-btn-primary"
-                                onClick={() => setSelectedCustomer(c)}
-                              >
-                                <SlidersHorizontal size={13} /> Manage
-                              </button>
-                            </td>
+                            {canCustomerActions && (
+                              <td>
+                                <button
+                                  type="button"
+                                  className="lxadmin-btn lxadmin-btn-primary"
+                                  onClick={() => setSelectedCustomer(c)}
+                                >
+                                  <SlidersHorizontal size={13} /> Manage
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })
@@ -486,11 +603,16 @@ export default function AdminDashboard({ session, token, onLogout }: AdminDashbo
         )}
 
         {activeMainTab === 'staff' && canManageStaff && (
-          <StaffRolesManager staff={staff} token={token} onRefresh={loadAllData} />
+          <StaffRolesManager
+            staff={staff}
+            registeredCountries={registeredCountriesForStaff}
+            token={token}
+            onRefresh={loadAllData}
+          />
         )}
       </main>
 
-      {selectedCustomer && (
+      {selectedCustomer && canCustomerActions && (
         <CustomerManageDrawer
           customer={selectedCustomer}
           session={session}

@@ -37,7 +37,19 @@ export async function GET(req: Request) {
       createdAt: r.createdAt,
     }));
 
-    return NextResponse.json({ staff });
+    // Also fetch ONLY active countries currently present in registered User rows
+    let registeredCountries: Array<{ country: string; count: number }> = [];
+    try {
+      const cRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT COALESCE(NULLIF(TRIM("country"), ''), 'India') as "country", COUNT(*) as "cnt" FROM "User" GROUP BY COALESCE(NULLIF(TRIM("country"), ''), 'India') ORDER BY "cnt" DESC`
+      );
+      registeredCountries = (cRows || []).map((c) => ({
+        country: String(c.country || 'India'),
+        count: Number(c.cnt || 0),
+      }));
+    } catch (_) {}
+
+    return NextResponse.json({ staff, registeredCountries });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || 'Failed to list staff' }, { status: 500 });
   }

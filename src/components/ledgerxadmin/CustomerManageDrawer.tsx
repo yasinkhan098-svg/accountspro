@@ -19,6 +19,7 @@ export default function CustomerManageDrawer({
   onClose,
   onUpdated,
 }: CustomerManageDrawerProps) {
+  const canViewLicenseKeys = session.isSuperAdmin || session.permissions.view_license_keys;
   const canEdit = session.isSuperAdmin || session.permissions.edit_customers;
   const canManagePlans = session.isSuperAdmin || session.permissions.manage_plans_keys;
   const canSuspend = session.isSuperAdmin || session.permissions.delete_or_suspend;
@@ -198,63 +199,65 @@ export default function CustomerManageDrawer({
 
           {tab === 'overview' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* License Key Card */}
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
-                  border: '1.5px solid #bfdbfe',
-                  borderRadius: 12,
-                  padding: 16,
-                }}
-              >
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', textTransform: 'uppercase' }}>
-                  Registration / Offline License Key
-                </div>
+              {/* License Key Card (Strictly gated by view_license_keys permission) */}
+              {canViewLicenseKeys && (
                 <div
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    marginTop: 8,
-                    flexWrap: 'wrap',
+                    background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+                    border: '1.5px solid #bfdbfe',
+                    borderRadius: 12,
+                    padding: 16,
                   }}
                 >
-                  <code
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#1e40af', textTransform: 'uppercase' }}>
+                    Registration / Offline License Key
+                  </div>
+                  <div
                     style={{
-                      fontSize: 16,
-                      fontWeight: 900,
-                      letterSpacing: 1,
-                      color: '#0f172a',
-                      background: '#ffffff',
-                      padding: '6px 12px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      marginTop: 8,
+                      flexWrap: 'wrap',
                     }}
                   >
-                    {customer.licenseKey || 'NOT GENERATED'}
-                  </code>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    {customer.licenseKey && (
-                      <button type="button" className="lxadmin-btn" onClick={handleCopyKey}>
-                        {copiedKey ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
-                        <span>{copiedKey ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    )}
-                    {canManagePlans && (
-                      <button
-                        type="button"
-                        className="lxadmin-btn lxadmin-btn-primary"
-                        disabled={busy}
-                        onClick={() => callPatch({ action: 'regenerate_license' })}
-                      >
-                        <KeyRound size={14} />
-                        <span>{customer.licenseKey ? 'Regenerate Key' : 'Generate Key'}</span>
-                      </button>
-                    )}
+                    <code
+                      style={{
+                        fontSize: 16,
+                        fontWeight: 900,
+                        letterSpacing: 1,
+                        color: '#0f172a',
+                        background: '#ffffff',
+                        padding: '6px 12px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    >
+                      {customer.licenseKey || 'NOT GENERATED'}
+                    </code>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {customer.licenseKey && (
+                        <button type="button" className="lxadmin-btn" onClick={handleCopyKey}>
+                          {copiedKey ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
+                          <span>{copiedKey ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      )}
+                      {canManagePlans && (
+                        <button
+                          type="button"
+                          className="lxadmin-btn lxadmin-btn-primary"
+                          disabled={busy}
+                          onClick={() => callPatch({ action: 'regenerate_license' })}
+                        >
+                          <KeyRound size={14} />
+                          <span>{customer.licenseKey ? 'Regenerate Key' : 'Generate Key'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Customer Details Grid */}
               <div

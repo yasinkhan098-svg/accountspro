@@ -3,31 +3,62 @@ import nodemailer from 'nodemailer';
 import { prisma } from './prisma';
 import { ensureLicenseTables } from './ensureLicenseTables';
 
+export interface AllowedPlanScopes {
+  all_plans: boolean;
+  paid_only: boolean;
+  free_trial: boolean;
+  expired_plan: boolean;
+  pending_plan: boolean;
+}
+
 export interface AdminPermissions {
   view_customers: boolean;
+  view_license_keys: boolean;
+  allow_customer_actions: boolean;
   edit_customers: boolean;
   manage_plans_keys: boolean;
   manage_complaints: boolean;
   manage_staff: boolean;
   delete_or_suspend: boolean;
+  countryAccessMode: 'ALL' | 'SELECTED';
+  allowedCountries: string[];
+  allowedPlans: AllowedPlanScopes;
 }
+
+export const DEFAULT_PLAN_SCOPES: AllowedPlanScopes = {
+  all_plans: true,
+  paid_only: true,
+  free_trial: true,
+  expired_plan: true,
+  pending_plan: true,
+};
 
 export const DEFAULT_STAFF_PERMISSIONS: AdminPermissions = {
   view_customers: true,
+  view_license_keys: false,
+  allow_customer_actions: false,
   edit_customers: false,
   manage_plans_keys: false,
   manage_complaints: true,
   manage_staff: false,
   delete_or_suspend: false,
+  countryAccessMode: 'ALL',
+  allowedCountries: [],
+  allowedPlans: { ...DEFAULT_PLAN_SCOPES },
 };
 
 export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   view_customers: true,
+  view_license_keys: true,
+  allow_customer_actions: true,
   edit_customers: true,
   manage_plans_keys: true,
   manage_complaints: true,
   manage_staff: true,
   delete_or_suspend: true,
+  countryAccessMode: 'ALL',
+  allowedCountries: [],
+  allowedPlans: { ...DEFAULT_PLAN_SCOPES },
 };
 
 export interface AdminPortalSession {
@@ -114,14 +145,79 @@ export function normalizePermissions(raw: any): AdminPermissions {
       obj = {};
     }
   }
+
+  const rawPlans = obj?.allowedPlans;
+  const hasExplicitPlanScope = rawPlans && typeof rawPlans === 'object';
+  const allPlansFlag = hasExplicitPlanScope ? Boolean(rawPlans.all_plans) : true;
+  const allowedPlans: AllowedPlanScopes = hasExplicitPlanScope
+    ? {
+        all_plans: allPlansFlag,
+        paid_only: allPlansFlag || Boolean(rawPlans.paid_only),
+        free_trial: allPlansFlag || Boolean(rawPlans.free_trial),
+        expired_plan: allPlansFlag || Boolean(rawPlans.expired_plan),
+        pending_plan: allPlansFlag || Boolean(rawPlans.pending_plan),
+      }
+    : { ...DEFAULT_PLAN_SCOPES };
+
+  const countryAccessMode: 'ALL' | 'SELECTED' =
+    obj?.countryAccessMode === 'SELECTED' ? 'SELECTED' : 'ALL';
+
+  const allowedCountries: string[] = Array.isArray(obj?.allowedCountries)
+    ? obj.allowedCountries.map((c: any) => String(c || '').trim()).filter(Boolean)
+    : [];
+
   return {
     view_customers: Boolean(obj?.view_customers),
+    view_license_keys: Boolean(obj?.view_license_keys),
+    allow_customer_actions: Boolean(obj?.allow_customer_actions),
     edit_customers: Boolean(obj?.edit_customers),
     manage_plans_keys: Boolean(obj?.manage_plans_keys),
     manage_complaints: Boolean(obj?.manage_complaints),
     manage_staff: Boolean(obj?.manage_staff),
     delete_or_suspend: Boolean(obj?.delete_or_suspend),
+    countryAccessMode,
+    allowedCountries,
+    allowedPlans,
   };
+}
+
+export function isCountryAllowedForSession(
+  session: AdminPortalSession | null,
+  country: string
+): boolean {
+  if (!session) return false;
+  if (session.isSuperAdmin) return true;
+  if (session.permissions.countryAccessMode === 'ALL') return true;
+  const target = String(country || '').trim().toLowerCase();
+  return (session.permissions.allowedCountries || []).some(
+    (c) => c.trim().toLowerCase() === target
+  );
+}
+
+export function isCustomerPlanAllowedForSession(
+  session: AdminPortalSession | null,
+  customer: { plan: string; paymentStatus: string; isExpired: boolean }
+): boolean {
+  if (!session) return false;
+  if (session.isSuperAdmin) return true;
+  const ap = session.permissions.allowedPlans;
+  if (!ap || ap.all_plans) return true;
+
+  const plan = String(customer.plan || '').toUpperCase();
+  const status = String(customer.paymentStatus || '').toUpperCase();
+  const isPaid =
+    ['MONTHLY', 'YEARLY', 'LIFETIME', 'PRO', 'ENTERPRISE'].includes(plan) &&
+    status === 'SUCCESS';
+  const isTrial = plan === 'TRIAL';
+  const isExpired = Boolean(customer.isExpired);
+  const isPending = status === 'PENDING';
+
+  return Boolean(
+    (ap.paid_only && isPaid) ||
+      (ap.free_trial && isTrial) ||
+      (ap.expired_plan && isExpired) ||
+      (ap.pending_plan && isPending)
+  );
 }
 
 export function createAdminPortalToken(payload: {

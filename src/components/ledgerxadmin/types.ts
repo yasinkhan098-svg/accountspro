@@ -1,10 +1,23 @@
+export interface AllowedPlanScopes {
+  all_plans: boolean;
+  paid_only: boolean;
+  free_trial: boolean;
+  expired_plan: boolean;
+  pending_plan: boolean;
+}
+
 export interface AdminPermissions {
   view_customers: boolean;
+  view_license_keys: boolean;
+  allow_customer_actions: boolean;
   edit_customers: boolean;
   manage_plans_keys: boolean;
   manage_complaints: boolean;
   manage_staff: boolean;
   delete_or_suspend: boolean;
+  countryAccessMode: 'ALL' | 'SELECTED';
+  allowedCountries: string[];
+  allowedPlans: AllowedPlanScopes;
 }
 
 export interface AdminUserSession {

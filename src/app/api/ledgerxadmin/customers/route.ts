@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { generateLicenseKey } from '@/lib/ensureLicenseTables';
-import { ensureAdminSupportTables, getAdminPortalSession, hasAdminPermission } from '@/lib/adminSupportService';
+import {
+  ensureAdminSupportTables,
+  getAdminPortalSession,
+  hasAdminPermission,
+  isCountryAllowedForSession,
+  isCustomerPlanAllowedForSession,
+} from '@/lib/adminSupportService';
 import { getCountryPricing } from '@/lib/countryCurrencyPricing';
 
 export const dynamic = 'force-dynamic';
@@ -56,6 +62,7 @@ export async function GET(req: Request) {
       }
     } catch (_) {}
 
+    const canViewLicenseKeys = hasAdminPermission(session, 'view_license_keys');
     const nowMs = Date.now();
     const countryStatsMap = new Map<
       string,
@@ -76,7 +83,8 @@ export async function GET(req: Request) {
     let totalExpired = 0;
     let totalPending = 0;
 
-    const customers = (rawUsers || []).map((u) => {
+    const customers: any[] = [];
+    for (const u of rawUsers || []) {
       const uid = Number(u.id);
       const rawCountry = String(u.country || 'India').trim() || 'India';
       const pricing = getCountryPricing(rawCountry);
@@ -85,6 +93,11 @@ export async function GET(req: Request) {
       const expiryIso = u.subscriptionExpiry ? new Date(u.subscriptionExpiry).toISOString() : null;
       const expiryMs = expiryIso ? new Date(expiryIso).getTime() : null;
       const isExpired = expiryMs !== null && expiryMs < nowMs;
+
+      // Strictly enforce Country & Plan RBAC scope BEFORE returning records or computing summaries!
+      if (!isCountryAllowedForSession(session, rawCountry)) continue;
+      if (!isCustomerPlanAllowedForSession(session, { plan, paymentStatus, isExpired })) continue;
+
       const daysLeft =
         expiryMs !== null ? Math.ceil((expiryMs - nowMs) / (1000 * 60 * 60 * 24)) : null;
 
@@ -96,7 +109,7 @@ export async function GET(req: Request) {
       if (isExpired) totalExpired++;
       if (paymentStatus === 'PENDING') totalPending++;
 
-      // Dynamic Country Grouping: ONLY countries present in registered User rows appear!
+      // Dynamic Country Grouping: ONLY allowed countries with >= 1 visible customer appear!
       if (!countryStatsMap.has(rawCountry)) {
         countryStatsMap.set(rawCountry, {
           country: rawCountry,
@@ -119,7 +132,7 @@ export async function GET(req: Request) {
       const userCompanies = companiesMap.get(uid) || [];
       const userDevices = devicesMap.get(uid) || [];
 
-      return {
+      customers.push({
         id: uid,
         name: String(u.name || ''),
         organizationName: String(u.organizationName || ''),
@@ -133,7 +146,7 @@ export async function GET(req: Request) {
         syncExpiry: u.syncExpiry ? new Date(u.syncExpiry).toISOString() : null,
         isExpired,
         daysLeft,
-        licenseKey: u.licenseKey ? String(u.licenseKey) : null,
+        licenseKey: canViewLicenseKeys && u.licenseKey ? String(u.licenseKey) : null,
         razorpayOrderId: u.razorpayOrderId ? String(u.razorpayOrderId) : null,
         razorpayPaymentId: u.razorpayPaymentId ? String(u.razorpayPaymentId) : null,
         country: rawCountry,
@@ -143,8 +156,8 @@ export async function GET(req: Request) {
         devices: userDevices,
         createdAt: u.createdAt,
         updatedAt: u.updatedAt,
-      };
-    });
+      });
+    }
 
     const countries = Array.from(countryStatsMap.values()).sort((a, b) => b.total - a.total);
 
@@ -180,6 +193,44 @@ export async function PATCH(req: Request) {
 
     if (!userId || !action) {
       return NextResponse.json({ error: 'userId and action are required' }, { status: 400 });
+    }
+
+    if (!hasAdminPermission(session, 'allow_customer_actions')) {
+      return NextResponse.json(
+        { error: 'Permission denied: allow_customer_actions required' },
+        { status: 403 }
+      );
+    }
+
+    // Enforce Country & Plan scope against the target customer record
+    const targetRows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT "id", "country", "plan", "paymentStatus", "subscriptionExpiry" FROM "User" WHERE "id" = ? LIMIT 1`,
+      userId
+    );
+    if (!targetRows || targetRows.length === 0) {
+      return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+    }
+    const targetRow = targetRows[0];
+    const targetCountry = String(targetRow.country || 'India').trim() || 'India';
+    const targetPlan = String(targetRow.plan || 'TRIAL').toUpperCase();
+    const targetStatus = String(targetRow.paymentStatus || 'PENDING').toUpperCase();
+    const targetExpired =
+      targetRow.subscriptionExpiry !== null &&
+      targetRow.subscriptionExpiry !== undefined &&
+      new Date(targetRow.subscriptionExpiry).getTime() < Date.now();
+
+    if (
+      !isCountryAllowedForSession(session, targetCountry) ||
+      !isCustomerPlanAllowedForSession(session, {
+        plan: targetPlan,
+        paymentStatus: targetStatus,
+        isExpired: targetExpired,
+      })
+    ) {
+      return NextResponse.json(
+        { error: 'Permission denied: customer is outside your assigned country or plan scope' },
+        { status: 403 }
+      );
     }
 
     if (action === 'update_profile') {
