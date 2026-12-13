@@ -553,21 +553,25 @@ export default function BankStatementEntryView({
       return null;
     }
     const accentColor = entrySide === 'payment' ? '#991b1b' : '#15803d';
-    const highlightBg = entrySide === 'payment' ? '#1c5282' : '#15803d';
+    const isPaymentEntry = entrySide === 'payment';
 
     return (
       <div
         ref={ledgerPanelRef}
         style={{
           position: 'absolute',
-          inset: 0,
+          top: 0,
+          bottom: 0,
+          ...(isPaymentEntry ? { right: 0 } : { left: 0 }),
+          width: 320,
+          maxWidth: '100%',
           zIndex: 50,
-          background: '#eef2f7',
-          borderLeft: entrySide === 'payment' ? '2px solid #1c5282' : 'none',
-          borderRight: entrySide === 'receipt' ? '2px solid #15803d' : 'none',
+          background: '#dde4f0',
+          borderLeft: isPaymentEntry ? '2px solid #1c5282' : 'none',
+          borderRight: !isPaymentEntry ? '2px solid #15803d' : 'none',
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)'
+          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.18)'
         }}
       >
         {/* Tally Panel Header */}
@@ -575,29 +579,16 @@ export default function BankStatementEntryView({
           style={{
             background: '#1c5282',
             color: '#ffffff',
-            padding: '8px 14px',
+            padding: '8px 12px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             borderBottom: '2px solid #0f172a'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontWeight: 'bold', fontSize: 13 }}>
-              📋 List of Ledgers ({filteredLedgers.length})
-            </span>
-            <span
-              style={{
-                background: accentColor,
-                color: '#ffffff',
-                fontSize: 10,
-                fontWeight: 700,
-                padding: '2px 7px',
-                borderRadius: 4,
-                letterSpacing: 0.3
-              }}
-            >
-              {entrySide === 'payment' ? 'FOR PAYMENT (Dr)' : 'FOR RECEIPT (Cr)'}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <span style={{ fontWeight: 'bold', fontSize: 13, whiteSpace: 'nowrap' }}>
+              List of Ledgers ({filteredLedgers.length})
             </span>
           </div>
 
@@ -612,13 +603,14 @@ export default function BankStatementEntryView({
               color: '#ffffff',
               border: '1px solid rgba(255,255,255,0.3)',
               borderRadius: 4,
-              padding: '2px 8px',
-              fontSize: 11,
+              padding: '2px 7px',
+              fontSize: 10.5,
               fontWeight: 600,
-              cursor: 'pointer'
+              cursor: 'pointer',
+              whiteSpace: 'nowrap'
             }}
           >
-            ✕ Close (Esc)
+            ✕ Esc
           </button>
         </div>
 
@@ -627,17 +619,17 @@ export default function BankStatementEntryView({
           style={{
             background: '#f8fafc',
             borderBottom: '1px solid #cbd5e1',
-            padding: '6px 14px',
-            fontSize: 11.5,
+            padding: '5px 12px',
+            fontSize: 11,
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 10
+            gap: 8
           }}
         >
           <div style={{ color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            <strong style={{ color: '#0f172a' }}>{resolvedActiveEntry.date}</strong>
-            <span style={{ margin: '0 6px', color: '#94a3b8' }}>|</span>
+            <strong style={{ color: accentColor }}>{isPaymentEntry ? 'PMT' : 'RCT'}</strong>
+            <span style={{ margin: '0 4px', color: '#94a3b8' }}>|</span>
             <span title={resolvedActiveEntry.narration}>{resolvedActiveEntry.narration}</span>
           </div>
           <div style={{ fontWeight: 'bold', color: accentColor, whiteSpace: 'nowrap' }}>
@@ -652,30 +644,31 @@ export default function BankStatementEntryView({
             triggerAltCForEntry(resolvedActiveEntry);
           }}
           style={{
-            padding: '6px 14px',
+            padding: '4px 12px',
             color: '#8B4000',
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: 'bold',
             cursor: 'pointer',
             background: '#fffbe6',
             borderBottom: '1px solid #f0d060',
             display: 'flex',
             justifyContent: 'space-between',
-            alignItems: 'center'
+            alignItems: 'center',
+            gap: 6
           }}
         >
-          <span>⚡ Alt+C: Create New Ledger</span>
+          <span style={{ whiteSpace: 'nowrap' }}>⚡ Alt+C: Create New Ledger</span>
           {ledgerSearch.trim() && (
-            <span style={{ fontSize: 11, color: '#0369a1', fontWeight: 600 }}>
-              Filter: &quot;{ledgerSearch}&quot;
+            <span style={{ fontSize: 10.5, color: '#0369a1', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              &quot;{ledgerSearch}&quot;
             </span>
           )}
         </div>
 
         {/* Scrollable Ledger Accounts List */}
-        <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '4px 0', background: '#dde4f0' }}>
           {filteredLedgers.length === 0 ? (
-            <div style={{ padding: '28px 16px', textAlign: 'center', color: '#64748b', fontSize: 12 }}>
+            <div style={{ padding: '24px 12px', textAlign: 'center', color: '#475569', fontSize: 12 }}>
               <div style={{ marginBottom: 6 }}>No ledger found matching &quot;{ledgerSearch}&quot;</div>
               <div style={{ fontSize: 11, color: '#8B4000', fontWeight: 600 }}>
                 Press <strong>Alt+C</strong> or click above to create a new ledger immediately.
@@ -697,19 +690,21 @@ export default function BankStatementEntryView({
                     setUserNavigatedDropdown(true);
                   }}
                   style={{
-                    padding: '7px 14px',
-                    fontSize: 12.5,
+                    padding: '5px 14px',
+                    fontSize: 13,
                     cursor: 'pointer',
-                    background: isHighlighted ? highlightBg : lIdx % 2 === 0 ? '#ffffff' : '#f8fafc',
-                    color: isHighlighted ? '#ffffff' : '#0f172a',
+                    background: isHighlighted ? '#ffc436' : 'transparent',
+                    color: isHighlighted ? '#000000' : '#0f172a',
+                    fontWeight: isHighlighted ? 'bold' : 'normal',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    borderBottom: '1px solid #f1f5f9'
+                    gap: 8,
+                    borderBottom: '1px solid rgba(148, 163, 184, 0.2)'
                   }}
                 >
-                  <span style={{ fontWeight: isHighlighted ? 700 : 500 }}>{l.name}</span>
-                  <span style={{ fontSize: 11, opacity: isHighlighted ? 0.9 : 0.72 }}>{l.groupName}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name}</span>
+                  <span style={{ fontSize: 10.5, color: isHighlighted ? '#334155' : '#475569', fontWeight: 600, whiteSpace: 'nowrap' }}>{l.groupName}</span>
                 </div>
               );
             })
@@ -719,17 +714,15 @@ export default function BankStatementEntryView({
         {/* Bottom Shortcut Hint */}
         <div
           style={{
-            background: '#e2e8f0',
-            borderTop: '1px solid #cbd5e1',
-            padding: '5px 14px',
-            fontSize: 10.5,
-            color: '#475569',
-            display: 'flex',
-            justifyContent: 'space-between'
+            background: '#cbd5e1',
+            borderTop: '1px solid #94a3b8',
+            padding: '4px 12px',
+            fontSize: 10,
+            color: '#334155',
+            textAlign: 'center'
           }}
         >
-          <span>↑↓ Navigate &nbsp;|&nbsp; Enter: Select &amp; Save &nbsp;|&nbsp; Esc: Close</span>
-          <span>Click anywhere outside to close</span>
+          ↑↓ Navigate | Enter: Select | Alt+C: New | Esc: Close
         </div>
       </div>
     );
