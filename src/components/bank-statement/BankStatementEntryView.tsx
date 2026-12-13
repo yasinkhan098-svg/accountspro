@@ -182,7 +182,7 @@ export default function BankStatementEntryView({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [bankLedgerWarning, pendingConfirm, dropdownOpenForId, isExternalModalOpen, onBack]);
 
-  // Filter ledgers for search dropdown (exclude the bank ledger itself)
+  // Filter ledgers for ledger list panel (exclude the bank ledger itself)
   const filteredLedgers = React.useMemo(() => {
     const bankId = statementState?.bankLedgerId;
     const query = ledgerSearch.toLowerCase().trim();
@@ -192,6 +192,18 @@ export default function BankStatementEntryView({
       return l.name.toLowerCase().includes(query) || (l.groupName && l.groupName.toLowerCase().includes(query));
     });
   }, [ledgers, statementState?.bankLedgerId, ledgerSearch]);
+
+  // Resolve active entry cleanly BEFORE any early return to satisfy React Rules of Hooks
+  const resolvedActiveEntry = useMemo(() => {
+    if (!dropdownOpenForId) return null;
+    const pmts = statementState?.payments || [];
+    const rcts = statementState?.receipts || [];
+    return (
+      pmts.find(e => e.id === dropdownOpenForId) ||
+      rcts.find(e => e.id === dropdownOpenForId) ||
+      activeEntry
+    );
+  }, [dropdownOpenForId, statementState, activeEntry]);
 
   // Focus helper
   const focusInput = (id: string) => {
@@ -533,15 +545,6 @@ export default function BankStatementEntryView({
 
   const payments = statementState.payments || [];
   const receipts = statementState.receipts || [];
-
-  const resolvedActiveEntry = useMemo(() => {
-    if (!dropdownOpenForId) return null;
-    return (
-      payments.find(e => e.id === dropdownOpenForId) ||
-      receipts.find(e => e.id === dropdownOpenForId) ||
-      activeEntry
-    );
-  }, [dropdownOpenForId, payments, receipts, activeEntry]);
 
   // Shared Tally-style Opposite-Side List of Ledgers panel
   // (Displayed on Receipt side when selecting Payment ledger, and on Payment side when selecting Receipt ledger)
