@@ -181,6 +181,9 @@ model StockItem {
   gstApplicable String @default("Applicable")
   gstRate     Float   @default(18)
   hsnCode     String?
+  hsnDetailsSource String?
+  hsnDescription String?
+  gstClassification String?
   showInclTax Boolean  @default(false)
   alias       String?
   category    String?

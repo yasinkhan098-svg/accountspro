@@ -34,6 +34,13 @@ import { permissionGuard, LANUser } from '@/lib/permissionGuard';
 import { lanUserManagementService } from '@/lib/lanUserManagementService';
 import { resolveUnitString } from '@/lib/unitResolver';
 import { getCompanyTaxInfo, getItemTaxRate, getItemTaxName } from '@/lib/taxEngine';
+import {
+  INDIA_HSN_LIST_ACTIONS,
+  INDIA_GST_CLASSIFICATIONS,
+  INDIA_HSN_SAC_CATALOG,
+  IndiaHsnAction,
+  IndiaHsnEntry,
+} from '@/lib/indiaHsnCatalog';
 import { invoiceScannerService } from '@/lib/invoiceScannerService';
 import {
   computeBaseFinancials,
@@ -118,6 +125,9 @@ interface StockCategory { id: number; companyId: number; name: string; alias?: s
 interface StockItem {
   id: number; companyId: number; name: string; alias?: string; under: string; category?: string;
   unit: any; unitName?: string; altUnit?: any; gstRate: number; hsnCode?: string;
+  hsnDetailsSource?: string;
+  hsnDescription?: string;
+  gstClassification?: string;
   taxName?: string;
   taxRate?: number;
   taxApplicable?: string;
@@ -3917,7 +3927,10 @@ export default function App() {
             gstRate: numTaxRate,
             taxRate: numTaxRate,
             taxName: taxNameVal,
-            hsnCode: fv('item-hsn'),
+            hsnDetailsSource: companyTax.isIndiaGst ? (fv('item-hsn-action') || 'As per Company/Stock Group') : undefined,
+            gstClassification: companyTax.isIndiaGst ? fv('item-gst-class') : undefined,
+            hsnCode: (!companyTax.isIndiaGst || fv('item-hsn-action') === 'Specify Details Here' || !fv('item-hsn-action')) ? fv('item-hsn') : '',
+            hsnDescription: (companyTax.isIndiaGst && (fv('item-hsn-action') === 'Specify Details Here' || !fv('item-hsn-action'))) ? fv('item-hsn-desc') : '',
             gstApplicable: taxAppVal,
             taxApplicable: taxAppVal,
             typeOfSupply: fsv('item-supply-type'),
@@ -4237,7 +4250,7 @@ export default function App() {
             if (activeVal.trim().toLowerCase() !== origName && companies.some(c => c.name.toLowerCase() === activeVal.toLowerCase() && (!alterItem || (String(c.id) !== String(alterItem.id) && Number(c.id) !== Number(alterItem.id))))) { alert(`Company "${activeVal}" already exists!`); return; }
           }
 
-          const dropdowns = ['l-under', 'g-under', 'c-state', 'c-country', 'l-state', 'l-country', 'item-under', 'item-units', 'item-cat', 'sg-under', 'sc-under', 'vt-parent', 'gd-under'];
+          const dropdowns = ['l-under', 'g-under', 'c-state', 'c-country', 'l-state', 'l-country', 'item-under', 'item-units', 'item-cat', 'item-hsn-action', 'item-gst-class', 'item-hsn', 'sg-under', 'sc-under', 'vt-parent', 'gd-under'];
           if (dropdowns.includes(activeId)) return;
           const idx = inputs.indexOf(document.activeElement as HTMLElement);
           if (idx < 0) return; // CRITICAL: NEVER jump to inputs[0] if activeElement is not found in inputs!
@@ -8635,6 +8648,33 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
   const [descLine1, setDescLine1] = useState(activeAlterItem?.descLine1 ?? false);
   const [descLine2, setDescLine2] = useState(activeAlterItem?.descLine2 ?? false);
   const [descLine3, setDescLine3] = useState(activeAlterItem?.descLine3 ?? false);
+  // India GST HSN/SAC Details workflow state
+  const resolveInitialHsnAction = (it: any): IndiaHsnAction => {
+    if (it?.hsnDetailsSource && (INDIA_HSN_LIST_ACTIONS as readonly string[]).includes(it.hsnDetailsSource)) {
+      return it.hsnDetailsSource as IndiaHsnAction;
+    }
+    if (it?.hsnCode && String(it.hsnCode).trim() !== '') {
+      return 'Specify Details Here';
+    }
+    return 'As per Company/Stock Group';
+  };
+  const [hsnDetailsSource, setHsnDetailsSource] = useState<IndiaHsnAction>(() => resolveInitialHsnAction(activeAlterItem));
+  const [hsnActionOpen, setHsnActionOpen] = useState(false);
+  const [hsnActionFilter, setHsnActionFilter] = useState('');
+  const [hsnActionSel, setHsnActionSel] = useState(0);
+  const [gstClassification, setGstClassification] = useState<string>(activeAlterItem?.gstClassification || INDIA_GST_CLASSIFICATIONS[2].name);
+  const [gstClassOpen, setGstClassOpen] = useState(false);
+  const [gstClassFilter, setGstClassFilter] = useState('');
+  const [gstClassSel, setGstClassSel] = useState(0);
+  const [hsnCodeVal, setHsnCodeVal] = useState<string>(activeAlterItem?.hsnCode || '');
+  const [hsnDescVal, setHsnDescVal] = useState<string>(activeAlterItem?.hsnDescription || '');
+  const [hsnDropdownOpen, setHsnDropdownOpen] = useState(false);
+  const [hsnSel, setHsnSel] = useState(0);
+  const [hsnNavigated, setHsnNavigated] = useState(false);
+  const hsnActionContainerRef = useRef<HTMLDivElement>(null);
+  const gstClassContainerRef = useRef<HTMLDivElement>(null);
+  const hsnContainerRef = useRef<HTMLDivElement>(null);
+  const hsnDropdownListRef = useRef<HTMLDivElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef<boolean>(false);
   const [oQty, setOQty] = useState<number>(activeAlterItem?.openingQty ?? 0);
@@ -8642,13 +8682,77 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
 
+  // Filtered Lists for India HSN/SAC Details, GST Classification, and Serial-Wise HSN/SAC Codes
+  const filteredHsnActions = useMemo(() => {
+    const q = hsnActionFilter.trim().toLowerCase();
+    if (!q) return [...INDIA_HSN_LIST_ACTIONS];
+    return INDIA_HSN_LIST_ACTIONS.filter(a => a.toLowerCase().includes(q));
+  }, [hsnActionFilter]);
+
+  const filteredGstClassifications = useMemo(() => {
+    const q = gstClassFilter.trim().toLowerCase();
+    if (!q) return INDIA_GST_CLASSIFICATIONS;
+    return INDIA_GST_CLASSIFICATIONS.filter(c => c.name.toLowerCase().includes(q));
+  }, [gstClassFilter]);
+
+  const filteredHsnList = useMemo(() => {
+    const q = hsnCodeVal.trim().toLowerCase();
+    if (!q) return INDIA_HSN_SAC_CATALOG;
+    const prefixMatches: IndiaHsnEntry[] = [];
+    const otherMatches: IndiaHsnEntry[] = [];
+    for (const entry of INDIA_HSN_SAC_CATALOG) {
+      const codeLower = entry.code.toLowerCase();
+      const descLower = entry.description.toLowerCase();
+      if (codeLower.startsWith(q)) {
+        prefixMatches.push(entry);
+      } else if (codeLower.includes(q) || descLower.includes(q)) {
+        otherMatches.push(entry);
+      }
+    }
+    return [...prefixMatches, ...otherMatches];
+  }, [hsnCodeVal]);
+
+  // Keep highlighted HSN/SAC row scrolled into view
+  useEffect(() => {
+    if (hsnDropdownOpen && hsnDropdownListRef.current) {
+      const rows = hsnDropdownListRef.current.querySelectorAll('[data-hsn-idx]');
+      if (rows[hsnSel]) (rows[hsnSel] as HTMLElement).scrollIntoView({ block: 'nearest' });
+    }
+  }, [hsnSel, hsnDropdownOpen, filteredHsnList]);
+
+  // Auto-dismiss India HSN/SAC dropdowns on click outside
+  useEffect(() => {
+    if (!hsnActionOpen && !gstClassOpen && !hsnDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (hsnActionOpen && hsnActionContainerRef.current && !hsnActionContainerRef.current.contains(target)) {
+        setHsnActionOpen(false);
+      }
+      if (gstClassOpen && gstClassContainerRef.current && !gstClassContainerRef.current.contains(target)) {
+        setGstClassOpen(false);
+      }
+      if (hsnDropdownOpen && hsnContainerRef.current && !hsnContainerRef.current.contains(target)) {
+        setHsnDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [hsnActionOpen, gstClassOpen, hsnDropdownOpen]);
+
   // Step-by-step Escape and Ctrl+A support for Stock Item
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (focus !== null) {
+        if (hsnDropdownOpen) {
+          setHsnDropdownOpen(false);
+        } else if (gstClassOpen) {
+          setGstClassOpen(false);
+        } else if (hsnActionOpen) {
+          setHsnActionOpen(false);
+        } else if (focus !== null) {
           setFocus(null);
         } else if (onCancel) {
           onCancel();
@@ -8657,13 +8761,16 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
         e.preventDefault();
         e.stopPropagation();
         setFocus(null);
+        setHsnActionOpen(false);
+        setGstClassOpen(false);
+        setHsnDropdownOpen(false);
         const saveBtn = document.getElementById('btn-save-item') as HTMLButtonElement;
         if (saveBtn) saveBtn.click();
       }
     };
     window.addEventListener('keydown', handleEsc, true);
     return () => window.removeEventListener('keydown', handleEsc, true);
-  }, [focus, onCancel]);
+  }, [focus, hsnDropdownOpen, gstClassOpen, hsnActionOpen, onCancel]);
 
   const fv = (id: string) => (document.getElementById(id) as HTMLInputElement)?.value?.trim() || '';
   const fsv = (id: string) => (document.getElementById(id) as HTMLSelectElement)?.value || '';
@@ -8765,6 +8872,10 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
       setDescLine1(activeAlterItem.descLine1 ?? false);
       setDescLine2(activeAlterItem.descLine2 ?? false);
       setDescLine3(activeAlterItem.descLine3 ?? false);
+      setHsnDetailsSource(resolveInitialHsnAction(activeAlterItem));
+      setGstClassification(activeAlterItem.gstClassification || INDIA_GST_CLASSIFICATIONS[2].name);
+      setHsnCodeVal(activeAlterItem.hsnCode || '');
+      setHsnDescVal(activeAlterItem.hsnDescription || '');
     }
   }, [activeAlterItem, filteredStockItems]);
   const pickStockItem = (it: StockItem) => {
@@ -8786,6 +8897,10 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
       setCurrentUnit(u);
     }
     if (hsnEl) hsnEl.value = it.hsnCode || '';
+    setHsnDetailsSource(resolveInitialHsnAction(it));
+    setGstClassification(it.gstClassification || INDIA_GST_CLASSIFICATIONS[2].name);
+    setHsnCodeVal(it.hsnCode || '');
+    setHsnDescVal(it.hsnDescription || '');
     if (gstEl) {
       const rVal = (it as any).taxRate !== undefined && (it as any).taxRate !== null ? (it as any).taxRate : it.gstRate;
       gstEl.value = (rVal !== undefined && rVal !== null && rVal !== '') ? String(rVal) : '';
@@ -8813,11 +8928,159 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
 
   const stockItemFields = [
     'item-name', 'item-alias', 'item-under', 'item-cat', 'item-units', 'item-altunit',
-    'item-hsn', 'item-gst', 'item-show-incl-tax', 'item-show-amt-incl-tax', 'item-enable-desc',
+    'item-hsn-action', 'item-gst-class', 'item-hsn', 'item-hsn-desc', 'item-gst',
+    'item-show-incl-tax', 'item-show-amt-incl-tax', 'item-enable-desc',
     'item-desc-line1', 'item-desc-line2', 'item-desc-line3',
-    'item-gst-app', 'item-supply-type', 'item-costing', 'item-market',
+    'item-gst-app', 'item-supply-type', 'item-costing', 'item-market', 'item-disc', 'item-enable-discount',
     'item-oqty', 'item-orate', 'btn-save-item'
   ];
+
+  const pickHsnAction = (action: IndiaHsnAction) => {
+    setHsnDetailsSource(action);
+    setHsnActionOpen(false);
+    setHsnActionFilter('');
+    setTimeout(() => {
+      if (action === 'Specify Details Here') {
+        document.getElementById('item-hsn')?.focus();
+      } else if (action === 'Use GST Classification') {
+        document.getElementById('item-gst-class')?.focus();
+      } else {
+        document.getElementById('item-gst')?.focus();
+      }
+    }, 35);
+  };
+
+  const pickGstClassification = (clsName: string) => {
+    setGstClassification(clsName);
+    setGstClassOpen(false);
+    setGstClassFilter('');
+    const matched = INDIA_GST_CLASSIFICATIONS.find(c => c.name === clsName);
+    if (matched) {
+      const gstInp = document.getElementById('item-gst') as HTMLInputElement | null;
+      if (gstInp) gstInp.value = String(matched.gstRate);
+      const supplySel = document.getElementById('item-supply-type') as HTMLSelectElement | null;
+      if (supplySel) supplySel.value = matched.typeOfSupply;
+    }
+    setTimeout(() => {
+      document.getElementById('item-gst')?.focus();
+    }, 35);
+  };
+
+  const pickHsnEntry = (entry: IndiaHsnEntry) => {
+    setHsnCodeVal(entry.code);
+    setHsnDescVal(entry.description);
+    setHsnDropdownOpen(false);
+    setHsnNavigated(false);
+    const supplySel = document.getElementById('item-supply-type') as HTMLSelectElement | null;
+    if (supplySel && entry.type) supplySel.value = entry.type;
+    setTimeout(() => {
+      const descEl = document.getElementById('item-hsn-desc') as HTMLInputElement | null;
+      if (descEl) {
+        descEl.focus();
+      } else {
+        moveToNext('item-hsn');
+      }
+    }, 35);
+  };
+
+  const handleHsnActionKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      if (hsnActionOpen) setHsnActionOpen(false);
+      else if (onCancel) onCancel();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault(); e.stopPropagation();
+      if (!hsnActionOpen) setHsnActionOpen(true);
+      else setHsnActionSel(p => (p + 1) % Math.max(1, filteredHsnActions.length));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (!hsnActionOpen) setHsnActionOpen(true);
+      else setHsnActionSel(p => (p - 1 + Math.max(1, filteredHsnActions.length)) % Math.max(1, filteredHsnActions.length));
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      if (hsnActionOpen && filteredHsnActions.length > 0) {
+        pickHsnAction(filteredHsnActions[hsnActionSel] || filteredHsnActions[0]);
+      } else {
+        pickHsnAction(hsnDetailsSource);
+      }
+    }
+  };
+
+  const handleGstClassKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      if (gstClassOpen) setGstClassOpen(false);
+      else if (onCancel) onCancel();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault(); e.stopPropagation();
+      if (!gstClassOpen) setGstClassOpen(true);
+      else setGstClassSel(p => (p + 1) % Math.max(1, filteredGstClassifications.length));
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (!gstClassOpen) setGstClassOpen(true);
+      else setGstClassSel(p => (p - 1 + Math.max(1, filteredGstClassifications.length)) % Math.max(1, filteredGstClassifications.length));
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      if (gstClassOpen && filteredGstClassifications.length > 0) {
+        const chosen = filteredGstClassifications[gstClassSel] || filteredGstClassifications[0];
+        pickGstClassification(chosen.name);
+      } else {
+        moveToNext('item-gst-class');
+      }
+    }
+  };
+
+  const handleHsnCodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      if (hsnDropdownOpen) setHsnDropdownOpen(false);
+      else if (onCancel) onCancel();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault(); e.stopPropagation();
+      if (!hsnDropdownOpen) setHsnDropdownOpen(true);
+      if (filteredHsnList.length > 0) {
+        setHsnNavigated(true);
+        setHsnSel(p => (p + 1) % filteredHsnList.length);
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      if (!hsnDropdownOpen) setHsnDropdownOpen(true);
+      if (filteredHsnList.length > 0) {
+        setHsnNavigated(true);
+        setHsnSel(p => (p - 1 + filteredHsnList.length) % filteredHsnList.length);
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault(); e.stopPropagation();
+      if (hsnDropdownOpen && filteredHsnList.length > 0) {
+        const chosen = filteredHsnList[hsnSel] || filteredHsnList[0];
+        if (chosen) {
+          pickHsnEntry(chosen);
+          return;
+        }
+      }
+      // Custom HSN code or list closed -> preserve typed HSN code and move to Description box
+      setHsnDropdownOpen(false);
+      moveToNext('item-hsn');
+    }
+  };
 
   const moveToNext = (currentId: string) => {
     const idx = stockItemFields.indexOf(currentId);
@@ -8978,8 +9241,263 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
                 onBlur={() => setTimeout(() => setFocus(p => p === 'altunit' ? null : p), 200)}
                 defaultValue={activeAlterItem?.altUnit || 'Not Applicable'} autoComplete="off" />
             </div>
-            <div className="form-row"><label style={{ width: 140 }}>HSN/SAC Code</label><span className="colon">:</span>
-              <input id="item-hsn" type="text" className="form-input" style={{ width: 140 }} defaultValue={activeAlterItem?.hsnCode || ''} onFocus={() => setFocus(null)} onKeyDown={handleGlobalKeyDown} /></div>
+            {/* India GST HSN/SAC Details (List of Actions + Serial HSN/SAC Dropdown) vs Non-India Simple HSN */}
+            {companyTax.isIndiaGst ? (
+              <div style={{ marginTop: 6, marginBottom: 8, padding: '8px 10px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 4 }}>
+                {/* HSN/SAC Details -> List of Actions */}
+                <div className="form-row">
+                  <label style={{ width: 140, fontWeight: 'bold', color: '#1c5282' }}>HSN/SAC Details</label><span className="colon">:</span>
+                  <div ref={hsnActionContainerRef} style={{ position: 'relative', display: 'inline-block' }}>
+                    <input
+                      id="item-hsn-action"
+                      type="text"
+                      className="form-input"
+                      style={{ width: 260, fontWeight: 'bold', cursor: 'pointer' }}
+                      value={hsnActionOpen ? hsnActionFilter : hsnDetailsSource}
+                      placeholder="Select Action..."
+                      autoComplete="off"
+                      onFocus={() => {
+                        setFocus(null);
+                        setGstClassOpen(false);
+                        setHsnDropdownOpen(false);
+                        setHsnActionFilter('');
+                        const curIdx = INDIA_HSN_LIST_ACTIONS.indexOf(hsnDetailsSource);
+                        setHsnActionSel(curIdx >= 0 ? curIdx : 0);
+                        setHsnActionOpen(true);
+                      }}
+                      onChange={e => {
+                        setHsnActionFilter(e.target.value);
+                        setHsnActionSel(0);
+                        setHsnActionOpen(true);
+                      }}
+                      onBlur={() => setTimeout(() => setHsnActionOpen(false), 180)}
+                      onKeyDown={handleHsnActionKeyDown}
+                    />
+                    {hsnActionOpen && (
+                      <div
+                        onMouseDown={e => e.preventDefault()}
+                        style={{
+                          position: 'absolute', top: '100%', left: 0, width: 290, zIndex: 1300,
+                          background: '#dde4f0', border: '2px solid #1c5282', boxShadow: '0 8px 20px rgba(0,0,0,0.2)',
+                          marginTop: 2
+                        }}>
+                        <div style={{ background: '#1c5282', color: '#fff', padding: '5px 10px', fontSize: 11, fontWeight: 'bold' }}>
+                          List of Actions
+                        </div>
+                        {filteredHsnActions.length === 0 ? (
+                          <div style={{ padding: '8px 10px', fontSize: 11, color: '#64748b' }}>No matching action</div>
+                        ) : (
+                          filteredHsnActions.map((act, idx) => {
+                            const active = idx === hsnActionSel;
+                            return (
+                              <div
+                                key={act}
+                                onMouseDown={e => { e.preventDefault(); pickHsnAction(act); }}
+                                onMouseEnter={() => setHsnActionSel(idx)}
+                                style={{
+                                  padding: '6px 12px', fontSize: 12.5, cursor: 'pointer',
+                                  background: active ? '#ffc436' : 'transparent',
+                                  color: '#000', fontWeight: active ? 'bold' : 'normal',
+                                  borderBottom: '1px solid rgba(148,163,184,0.25)'
+                                }}
+                              >
+                                {act}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Option: Use GST Classification */}
+                {hsnDetailsSource === 'Use GST Classification' && (
+                  <div className="form-row">
+                    <label style={{ width: 140 }}>GST Classification</label><span className="colon">:</span>
+                    <div ref={gstClassContainerRef} style={{ position: 'relative', display: 'inline-block' }}>
+                      <input
+                        id="item-gst-class"
+                        type="text"
+                        className="form-input"
+                        style={{ width: 260, fontWeight: 'bold', cursor: 'pointer' }}
+                        value={gstClassOpen ? gstClassFilter : gstClassification}
+                        placeholder="Select Classification..."
+                        autoComplete="off"
+                        onFocus={() => {
+                          setFocus(null);
+                          setHsnActionOpen(false);
+                          setHsnDropdownOpen(false);
+                          setGstClassFilter('');
+                          const idx = INDIA_GST_CLASSIFICATIONS.findIndex(c => c.name === gstClassification);
+                          setGstClassSel(idx >= 0 ? idx : 0);
+                          setGstClassOpen(true);
+                        }}
+                        onChange={e => {
+                          setGstClassFilter(e.target.value);
+                          setGstClassSel(0);
+                          setGstClassOpen(true);
+                        }}
+                        onBlur={() => setTimeout(() => setGstClassOpen(false), 180)}
+                        onKeyDown={handleGstClassKeyDown}
+                      />
+                      {gstClassOpen && (
+                        <div
+                          onMouseDown={e => e.preventDefault()}
+                          style={{
+                            position: 'absolute', top: '100%', left: 0, width: 320, maxHeight: 230, overflowY: 'auto', zIndex: 1300,
+                            background: '#dde4f0', border: '2px solid #1c5282', boxShadow: '0 8px 20px rgba(0,0,0,0.2)',
+                            marginTop: 2
+                          }}>
+                          <div style={{ background: '#1c5282', color: '#fff', padding: '5px 10px', fontSize: 11, fontWeight: 'bold', position: 'sticky', top: 0 }}>
+                            List of GST Classifications ({filteredGstClassifications.length})
+                          </div>
+                          {filteredGstClassifications.map((cls, idx) => {
+                            const active = idx === gstClassSel;
+                            return (
+                              <div
+                                key={cls.name}
+                                onMouseDown={e => { e.preventDefault(); pickGstClassification(cls.name); }}
+                                onMouseEnter={() => setGstClassSel(idx)}
+                                style={{
+                                  padding: '6px 12px', fontSize: 12, cursor: 'pointer',
+                                  background: active ? '#ffc436' : 'transparent',
+                                  color: '#000', fontWeight: active ? 'bold' : 'normal',
+                                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                                  borderBottom: '1px solid rgba(148,163,184,0.25)'
+                                }}
+                              >
+                                <span>{cls.name}</span>
+                                <span style={{ fontSize: 10.5, color: '#334155', fontWeight: 600 }}>{cls.taxability}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Option: Specify Details Here -> HSN/SAC Code + Serial-Wise Searchable Dropdown + Description */}
+                {hsnDetailsSource === 'Specify Details Here' && (
+                  <>
+                    <div className="form-row">
+                      <label style={{ width: 140 }}>HSN/SAC Code</label><span className="colon">:</span>
+                      <div ref={hsnContainerRef} style={{ position: 'relative', display: 'inline-block' }}>
+                        <input
+                          id="item-hsn"
+                          type="text"
+                          className="form-input"
+                          style={{ width: 200, fontWeight: 'bold' }}
+                          value={hsnCodeVal}
+                          placeholder="Type HSN no. or item name..."
+                          autoComplete="off"
+                          onFocus={() => {
+                            setFocus(null);
+                            setHsnActionOpen(false);
+                            setGstClassOpen(false);
+                            setHsnDropdownOpen(true);
+                            setHsnNavigated(false);
+                            const exactIdx = hsnCodeVal.trim()
+                              ? filteredHsnList.findIndex(x => x.code.toLowerCase() === hsnCodeVal.trim().toLowerCase())
+                              : 0;
+                            setHsnSel(exactIdx >= 0 ? exactIdx : 0);
+                          }}
+                          onChange={e => {
+                            setHsnCodeVal(e.target.value);
+                            setHsnDropdownOpen(true);
+                            setHsnSel(0);
+                            setHsnNavigated(true);
+                          }}
+                          onBlur={() => setTimeout(() => setHsnDropdownOpen(false), 180)}
+                          onKeyDown={handleHsnCodeKeyDown}
+                        />
+                        <span style={{ marginLeft: 8, fontSize: 10.5, color: '#64748b' }}>Search by code or description</span>
+
+                        {hsnDropdownOpen && (
+                          <div
+                            onMouseDown={e => e.preventDefault()}
+                            style={{
+                              position: 'absolute', top: '100%', left: -120, width: 460, maxWidth: 'calc(100vw - 60px)',
+                              zIndex: 1300, background: '#dde4f0', border: '2px solid #1c5282',
+                              boxShadow: '0 12px 28px rgba(15, 23, 42, 0.25)', marginTop: 2,
+                              display: 'flex', flexDirection: 'column'
+                            }}>
+                            <div style={{
+                              background: '#1c5282', color: '#fff', padding: '6px 10px',
+                              fontSize: 11.5, fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                            }}>
+                              <span>List of HSN/SAC ({filteredHsnList.length})</span>
+                              <span style={{ fontSize: 10.5, opacity: 0.9 }}>Code | Description (Serial Order)</span>
+                            </div>
+                            <div ref={hsnDropdownListRef} style={{ maxHeight: 240, overflowY: 'auto', background: '#dde4f0' }}>
+                              {filteredHsnList.length === 0 ? (
+                                <div style={{ padding: '14px 12px', fontSize: 11.5, color: '#475569', textAlign: 'center' }}>
+                                  No preset match for &quot;{hsnCodeVal}&quot; — press <strong>Enter</strong> to use this HSN/SAC and enter Description.
+                                </div>
+                              ) : (
+                                filteredHsnList.map((entry, idx) => {
+                                  const active = idx === hsnSel;
+                                  return (
+                                    <div
+                                      key={entry.code}
+                                      data-hsn-idx={idx}
+                                      onMouseDown={e => { e.preventDefault(); pickHsnEntry(entry); }}
+                                      onMouseEnter={() => { setHsnSel(idx); setHsnNavigated(true); }}
+                                      style={{
+                                        padding: '5px 10px', cursor: 'pointer', fontSize: 12,
+                                        background: active ? '#ffc436' : 'transparent',
+                                        color: '#000', fontWeight: active ? 'bold' : 'normal',
+                                        display: 'flex', alignItems: 'flex-start', gap: 10,
+                                        borderBottom: '1px solid rgba(148,163,184,0.25)'
+                                      }}
+                                    >
+                                      <span style={{
+                                        minWidth: 84, fontFamily: 'Consolas, monospace', fontWeight: 'bold',
+                                        color: active ? '#000' : '#1c5282', fontSize: 12.5
+                                      }}>
+                                        {entry.code}
+                                      </span>
+                                      <span style={{ flex: 1, lineHeight: 1.35 }}>{entry.description}</span>
+                                      <span style={{ fontSize: 10, color: '#475569', whiteSpace: 'nowrap', marginTop: 1 }}>{entry.type}</span>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                            <div style={{ background: '#cbd5e1', padding: '4px 10px', fontSize: 10, color: '#334155', borderTop: '1px solid #94a3b8' }}>
+                              ↑↓ Navigate | Enter: Select HSN &amp; Auto-Fill Description | Esc: Close List
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="form-row">
+                      <label style={{ width: 140 }}>Description</label><span className="colon">:</span>
+                      <input
+                        id="item-hsn-desc"
+                        type="text"
+                        className="form-input"
+                        style={{ width: 340 }}
+                        value={hsnDescVal}
+                        onChange={e => setHsnDescVal(e.target.value)}
+                        placeholder="HSN/SAC Description (auto-filled on select)"
+                        onFocus={() => {
+                          setFocus(null);
+                          setHsnActionOpen(false);
+                          setGstClassOpen(false);
+                          setHsnDropdownOpen(false);
+                        }}
+                        onKeyDown={handleGlobalKeyDown}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="form-row"><label style={{ width: 140 }}>HSN/SAC Code</label><span className="colon">:</span>
+                <input id="item-hsn" type="text" className="form-input" style={{ width: 140 }} defaultValue={activeAlterItem?.hsnCode || ''} onFocus={() => setFocus(null)} onKeyDown={handleGlobalKeyDown} /></div>
+            )}
             <div className="form-row"><label style={{ width: 140 }}>{itemTaxLabel} Rate (%)</label><span className="colon">:</span>
               <input id="item-gst" type="text" className="form-input" style={{ width: 80, textAlign: 'right' }} defaultValue={initialTaxRate} placeholder="0" onFocus={() => setFocus(null)} onKeyDown={handleGlobalKeyDown} /><span style={{ marginLeft: 5 }}>%</span></div>
             <div className="form-row">
@@ -9184,7 +9702,10 @@ function StockItemCreationForm({ activeAlterItem, stockGroups, stockCategories, 
               gstRate: fv('item-gst') !== '' ? parseFloat(fv('item-gst')) : (companyTax.isIndiaGst ? 18 : 0),
               taxRate: fv('item-gst') !== '' ? parseFloat(fv('item-gst')) : (companyTax.isIndiaGst ? 18 : 0),
               taxName: activeAlterItem?.taxName || companyTax.taxName,
-              hsnCode: fv('item-hsn'),
+              hsnDetailsSource: companyTax.isIndiaGst ? hsnDetailsSource : undefined,
+              gstClassification: (companyTax.isIndiaGst && hsnDetailsSource === 'Use GST Classification') ? gstClassification : undefined,
+              hsnCode: companyTax.isIndiaGst ? (hsnDetailsSource === 'Specify Details Here' ? (fv('item-hsn') || hsnCodeVal) : '') : fv('item-hsn'),
+              hsnDescription: (companyTax.isIndiaGst && hsnDetailsSource === 'Specify Details Here') ? (fv('item-hsn-desc') || hsnDescVal) : '',
               gstApplicable: fsv('item-gst-app') || 'Applicable',
               taxApplicable: fsv('item-gst-app') || 'Applicable',
               typeOfSupply: fsv('item-supply-type'),

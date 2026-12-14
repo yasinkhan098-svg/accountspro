@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { ensureStockItemHsnColumns } from '@/lib/ensureStockItemColumns';
 
 // ============================================================
 // BOM (Bill of Materials) API
@@ -7,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 // ============================================================
 
 async function ensureBOMTables() {
+  await ensureStockItemHsnColumns();
   try {
     // BOM header table - stores BOM templates per finished product
     await prisma.$executeRawUnsafe(`

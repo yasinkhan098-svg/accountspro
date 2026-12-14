@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { ensureStockItemHsnColumns } from '@/lib/ensureStockItemColumns';
 
 const extractUnitString = (data: any, fallback = 'Nos'): string => {
   if (typeof data?.unit === 'string' && data.unit.trim()) return data.unit.trim();
@@ -26,6 +27,7 @@ const normalizeStockItem = (it: any) => {
 
 export async function POST(req: Request) {
   try {
+    await ensureStockItemHsnColumns();
     const data = await req.json();
     const cid = data.companyId ? parseInt(data.companyId) : 0;
     const uId = data.unitId ? parseInt(data.unitId) : 0;
@@ -70,6 +72,9 @@ export async function POST(req: Request) {
         openingVal: (parseFloat(data.openingQty || 0)) * (parseFloat(data.openingRate || 0)), 
         gstRate: parseFloat(data.gstRate || 18), 
         hsnCode: data.hsnCode, 
+        hsnDetailsSource: data.hsnDetailsSource !== undefined ? String(data.hsnDetailsSource) : null,
+        hsnDescription: data.hsnDescription !== undefined ? String(data.hsnDescription) : null,
+        gstClassification: data.gstClassification !== undefined ? String(data.gstClassification) : null,
         altUnit: data.altUnit,
         gstApplicable: data.gstApplicable || 'Applicable',
         typeOfSupply: data.typeOfSupply || 'Goods',
@@ -94,6 +99,7 @@ export async function POST(req: Request) {
 
 export async function PUT(req: Request) {
   try {
+    await ensureStockItemHsnColumns();
     const { id, ...data } = await req.json();
     if (!id) throw new Error("Item ID is required");
     
@@ -161,6 +167,9 @@ export async function PUT(req: Request) {
           : undefined,
         gstRate: data.gstRate !== undefined ? (parseFloat(data.gstRate) || 0) : undefined, 
         hsnCode: data.hsnCode !== undefined ? String(data.hsnCode) : undefined, 
+        hsnDetailsSource: data.hsnDetailsSource !== undefined ? (data.hsnDetailsSource ? String(data.hsnDetailsSource) : null) : undefined,
+        hsnDescription: data.hsnDescription !== undefined ? (data.hsnDescription ? String(data.hsnDescription) : null) : undefined,
+        gstClassification: data.gstClassification !== undefined ? (data.gstClassification ? String(data.gstClassification) : null) : undefined,
         altUnit: data.altUnit !== undefined ? String(data.altUnit) : undefined,
         gstApplicable: data.gstApplicable !== undefined ? String(data.gstApplicable) : undefined,
         typeOfSupply: data.typeOfSupply !== undefined ? String(data.typeOfSupply) : undefined,
@@ -184,6 +193,7 @@ export async function PUT(req: Request) {
 
 export async function GET(req: Request) {
   try {
+    await ensureStockItemHsnColumns();
     const { searchParams } = new URL(req.url);
     const companyId = searchParams.get('companyId');
     const purchaseRate = searchParams.get('purchaseRate');
@@ -241,6 +251,7 @@ export async function GET(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    await ensureStockItemHsnColumns();
     const data = await req.json();
     if (!data.id) throw new Error("Item ID is required");
     await prisma.stockItem.delete({

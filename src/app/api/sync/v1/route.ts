@@ -2,11 +2,13 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyLicenseToken } from '@/lib/licenseEngine';
 import { enforceStorageQuota } from '@/lib/storageQuotaService';
+import { ensureStockItemHsnColumns } from '@/lib/ensureStockItemColumns';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    await ensureStockItemHsnColumns();
     const body = await req.json();
     const { token, machineId, companyId, push, lastSyncedAt } = body;
 
@@ -352,6 +354,9 @@ export async function POST(req: Request) {
                 gstApplicable: si.gstApplicable || 'Applicable',
                 gstRate: parseFloat(String(si.gstRate || 18)) || 18,
                 hsnCode: si.hsnCode || null,
+                hsnDetailsSource: si.hsnDetailsSource || null,
+                hsnDescription: si.hsnDescription || null,
+                gstClassification: si.gstClassification || null,
                 showInclTax: !!si.showInclTax,
                 showAmtInclTax: !!si.showAmtInclTax,
                 defaultDiscount: parseFloat(String(si.defaultDiscount || 0)) || 0,
@@ -372,6 +377,9 @@ export async function POST(req: Request) {
                 gstApplicable: si.gstApplicable || existingSI.gstApplicable,
                 gstRate: si.gstRate !== undefined ? parseFloat(String(si.gstRate)) : existingSI.gstRate,
                 hsnCode: si.hsnCode !== undefined ? (si.hsnCode || null) : existingSI.hsnCode,
+                hsnDetailsSource: si.hsnDetailsSource !== undefined ? (si.hsnDetailsSource || null) : existingSI.hsnDetailsSource,
+                hsnDescription: si.hsnDescription !== undefined ? (si.hsnDescription || null) : existingSI.hsnDescription,
+                gstClassification: si.gstClassification !== undefined ? (si.gstClassification || null) : existingSI.gstClassification,
                 showInclTax: si.showInclTax !== undefined ? !!si.showInclTax : existingSI.showInclTax,
                 showAmtInclTax: si.showAmtInclTax !== undefined ? !!si.showAmtInclTax : existingSI.showAmtInclTax,
                 defaultDiscount: si.defaultDiscount !== undefined ? parseFloat(String(si.defaultDiscount)) : existingSI.defaultDiscount,
