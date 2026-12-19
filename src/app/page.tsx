@@ -3506,18 +3506,10 @@ export default function App() {
             partyName: finalSavedPartyName,
             date: formatDateToTally(vRaw.date || v.date) || v.date
           };
-          let nextVouchers: any[] = [];
-          if (isEdit) {
-            setAllVouchers(p => {
-              nextVouchers = p.map(x => x.id === v.id ? savedV : x);
-              return nextVouchers;
-            });
-          } else {
-            setAllVouchers(p => {
-              nextVouchers = [...p, savedV];
-              return nextVouchers;
-            });
-          }
+          const nextVouchers = isEdit
+            ? allVouchers.map(x => Number(x.id) === Number(v.id) ? savedV : x)
+            : [...allVouchers, savedV];
+          setAllVouchers(nextVouchers);
           setPrintVoucher(savedV);
           companyDataFolderService.saveCompanyFolder({
             companyCode: compCode,
@@ -3556,18 +3548,10 @@ export default function App() {
     });
 
     // 2. Save locally in state & local storage
-    let nextOfflineVouchers: any[] = [];
-    if (v.id) {
-      setAllVouchers(p => {
-        nextOfflineVouchers = p.map(x => x.id === v.id ? newV : x);
-        return nextOfflineVouchers;
-      });
-    } else {
-      setAllVouchers(p => {
-        nextOfflineVouchers = [...p, newV];
-        return nextOfflineVouchers;
-      });
-    }
+    const nextOfflineVouchers = v.id
+      ? allVouchers.map(x => Number(x.id) === Number(v.id) ? newV : x)
+      : [...allVouchers, newV];
+    setAllVouchers(nextOfflineVouchers);
     setPrintVoucher(newV);
     companyDataFolderService.saveCompanyFolder({
       companyCode: compCode,
@@ -5591,7 +5575,11 @@ export default function App() {
           currencies={currencies}
           onClose={() => {
             setAltCCtx(null);
-            setTimeout(() => lastFocusRef.current?.focus(), 80);
+            setTimeout(() => {
+              if (!document.querySelector('.party-detail-modal, .dispatch-detail-modal')) {
+                lastFocusRef.current?.focus();
+              }
+            }, 80);
           }}
           onSaveMaster={saveMaster}
           onDeleteMaster={deleteMaster}
@@ -11869,10 +11857,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
     if (altCReturnContext && altCReturnContext.newItem) {
       const { field, rowIdx, newItem } = altCReturnContext;
       if (field === 'party') {
-        setPartyName(newItem.name);
-        const bal = getLedgerClosingBalance(newItem, vouchers);
-        setPartyBalance(bal);
-        setTimeout(() => document.getElementById('v-ref')?.focus(), 100);
+        applyPartyLedgerSelection(newItem, { forceFreshFromLedger: true });
       } else if (field === 'accledger' && rowIdx !== undefined) {
         const ne = [...accEntries];
         ne[rowIdx] = { ...ne[rowIdx], ledgerId: newItem.id, ledgerName: newItem.name };
@@ -12041,31 +12026,97 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
     }
   }, [partyName, ledgers, vouchers]);
 
-  const pickLedger = (l: Ledger) => {
-    if (focus?.field === 'party') {
-      setPartyName(l.name);
-      if (['Payment', 'Receipt', 'Contra'].includes(activeVoucher)) {
-        setAccEntries(prev => {
-          const clean = prev.filter(e => (e.ledgerName || '').trim().toLowerCase() !== l.name.trim().toLowerCase());
-          return clean.length > 0 ? clean : [{ ledgerId: 0, ledgerName: '', amount: 0, entryType: activeVoucher === 'Receipt' ? 'Cr' : 'Dr' }];
-        });
-      }
-      const bal = getLedgerClosingBalance(l, vouchers);
-      setPartyBalance(bal);
-      setFocus(null);
-      if (isInventory) {
+  // Shared handler for selecting or Alt+C creating a Party Ledger so Party Details -> Dispatch Details always open & update reliably
+  const applyPartyLedgerSelection = (
+    ledgerOrName: Ledger | string,
+    options?: { forceFreshFromLedger?: boolean; preserveExistingDetails?: boolean }
+  ) => {
+    const resolvedObj: Ledger | undefined = typeof ledgerOrName === 'string'
+      ? ledgers.find(lx => lx.name.trim().toLowerCase() === ledgerOrName.trim().toLowerCase())
+      : ledgerOrName;
+    const effectiveName = (
+      typeof ledgerOrName === 'string' ? ledgerOrName : (ledgerOrName?.name || '')
+    ).trim();
+    if (!effectiveName) return;
+
+    setPartyName(effectiveName);
+    if (['Payment', 'Receipt', 'Contra'].includes(activeVoucher)) {
+      setAccEntries(prev => {
+        const clean = prev.filter(e => (e.ledgerName || '').trim().toLowerCase() !== effectiveName.toLowerCase());
+        return clean.length > 0 ? clean : [{ ledgerId: 0, ledgerName: '', amount: 0, entryType: activeVoucher === 'Receipt' ? 'Cr' : 'Dr' }];
+      });
+    }
+    const bal = resolvedObj ? getLedgerClosingBalance(resolvedObj, vouchers) : null;
+    setPartyBalance(bal);
+    setFocus(null);
+
+    if (isInventory) {
+      const samePartyAsCurrent = Boolean(
+        partyDetails &&
+        partyDetails.buyerName &&
+        partyDetails.buyerName.trim().toLowerCase() === effectiveName.toLowerCase()
+      );
+      const shouldPreserveSameParty = Boolean(
+        options?.preserveExistingDetails &&
+        samePartyAsCurrent &&
+        !options?.forceFreshFromLedger
+      );
+
+      if (shouldPreserveSameParty && partyDetails) {
+        // Edit mode pressing Enter on same party: preserve existing partyDetails & fill any missing fields from ledger
+        const mergedPd: PartyDetails = {
+          ...partyDetails,
+          buyerName: effectiveName,
+          buyerMailingName: partyDetails.buyerMailingName || effectiveName,
+          buyerAddress: partyDetails.buyerAddress || resolvedObj?.address || '',
+          buyerState: partyDetails.buyerState || resolvedObj?.state || '',
+          buyerCountry: partyDetails.buyerCountry || resolvedObj?.country || 'India',
+          buyerGstin: partyDetails.buyerGstin || resolvedObj?.gstin || '',
+          buyerPlace: partyDetails.buyerPlace || resolvedObj?.state || '',
+          shipName: partyDetails.shipName || effectiveName,
+          shipMailingName: partyDetails.shipMailingName || effectiveName,
+          shipAddress: partyDetails.shipAddress || resolvedObj?.address || '',
+          shipState: partyDetails.shipState || resolvedObj?.state || '',
+          shipCountry: partyDetails.shipCountry || resolvedObj?.country || 'India',
+          shipGstin: partyDetails.shipGstin || resolvedObj?.gstin || '',
+          shipPlace: partyDetails.shipPlace || resolvedObj?.state || '',
+        };
+        setPartyDetails(mergedPd);
+      } else {
+        // New party or Alt+C created/altered ledger: update party address/state/GSTIN from ledger while keeping edit order/delivery if present
+        const keepOrderNo = activeAlterItem ? (partyDetails?.buyerOrderNo || '') : '';
+        const keepOrderDate = activeAlterItem ? (partyDetails?.buyerOrderDate || '') : '';
+        const keepTerms = activeAlterItem ? (partyDetails?.termsOfDelivery || '') : '';
         const pd: PartyDetails = {
-          buyerName: l.name, buyerMailingName: l.name, buyerAddress: l.address || '',
-          buyerState: l.state || '', buyerCountry: l.country || 'India', buyerGstin: l.gstin || '', buyerPlace: l.state || '',
-          shipName: l.name, shipMailingName: l.name, shipAddress: l.address || '',
-          shipState: l.state || '', shipCountry: l.country || 'India', shipGstin: l.gstin || '', shipPlace: l.state || '',
-          buyerOrderNo: '', buyerOrderDate: '', termsOfDelivery: '',
+          buyerName: effectiveName,
+          buyerMailingName: effectiveName,
+          buyerAddress: resolvedObj?.address || '',
+          buyerState: resolvedObj?.state || '',
+          buyerCountry: resolvedObj?.country || 'India',
+          buyerGstin: resolvedObj?.gstin || '',
+          buyerPlace: resolvedObj?.state || '',
+          shipName: effectiveName,
+          shipMailingName: effectiveName,
+          shipAddress: resolvedObj?.address || '',
+          shipState: resolvedObj?.state || '',
+          shipCountry: resolvedObj?.country || 'India',
+          shipGstin: resolvedObj?.gstin || '',
+          shipPlace: resolvedObj?.state || '',
+          buyerOrderNo: keepOrderNo,
+          buyerOrderDate: keepOrderDate,
+          termsOfDelivery: keepTerms,
         };
         setPartyDetails(pd);
-        setShowPartyDetails(true);
-      } else {
-        setTimeout(() => document.getElementById('acc-ledger-0')?.focus(), 80);
       }
+      setTimeout(() => setShowPartyDetails(true), 20);
+    } else {
+      setTimeout(() => document.getElementById('acc-ledger-0')?.focus(), 80);
+    }
+  };
+
+  const pickLedger = (l: Ledger) => {
+    if (focus?.field === 'party') {
+      applyPartyLedgerSelection(l, { preserveExistingDetails: Boolean(activeAlterItem) });
     } else if (focus?.field === 'accledger' && focus.rowIdx !== undefined) {
       const idx = focus.rowIdx;
       if (['Payment', 'Receipt', 'Contra'].includes(activeVoucher) && partyName && l.name.trim().toLowerCase() === partyName.trim().toLowerCase()) {
@@ -13024,10 +13075,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
                         fieldType: 'ledger',
                         activeAlterItem: l,
                         onCreated: (newItem) => {
-                          setPartyName(newItem.name);
-                          const bal = getLedgerClosingBalance(newItem, vouchers);
-                          setPartyBalance(bal);
-                          setTimeout(() => document.getElementById(!isInventory ? 'acc-ledger-0' : 'v-ref')?.focus(), 100);
+                          applyPartyLedgerSelection(newItem, { forceFreshFromLedger: true });
                         }
                       });
                     }
@@ -13038,10 +13086,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
                     onAltC({
                       fieldType: 'ledger',
                       onCreated: (newItem) => {
-                        setPartyName(newItem.name);
-                        const bal = getLedgerClosingBalance(newItem, vouchers);
-                        setPartyBalance(bal);
-                        setTimeout(() => document.getElementById(!isInventory ? 'acc-ledger-0' : 'v-ref')?.focus(), 100);
+                        applyPartyLedgerSelection(newItem, { forceFreshFromLedger: true });
                       }
                     });
                     return;
@@ -13052,17 +13097,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
                       pickLedger(currentList[listSel] as Ledger);
                     } else {
                       if (isInventory && partyName) {
-                        const l = ledgers.find(lx => lx.name.trim().toLowerCase() === partyName.trim().toLowerCase());
-                        const effectiveName = (l ? l.name : partyName).trim();
-                        const pd: PartyDetails = {
-                          buyerName: effectiveName, buyerMailingName: effectiveName, buyerAddress: l?.address || '',
-                          buyerState: l?.state || '', buyerCountry: l?.country || 'India', buyerGstin: l?.gstin || '', buyerPlace: l?.state || '',
-                          shipName: effectiveName, shipMailingName: effectiveName, shipAddress: l?.address || '',
-                          shipState: l?.state || '', shipCountry: l?.country || 'India', shipGstin: l?.gstin || '', shipPlace: l?.state || '',
-                          buyerOrderNo: '', buyerOrderDate: '', termsOfDelivery: '',
-                        };
-                        setPartyDetails(pd);
-                        setShowPartyDetails(true);
+                        applyPartyLedgerSelection(partyName, { preserveExistingDetails: Boolean(activeAlterItem) });
                       } else {
                         setTimeout(() => {
                           const el = document.getElementById('acc-ledger-0');
@@ -14186,7 +14221,9 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
                       const nr = [...rows]; nr[focus.rowIdx].itemName = newItem; setRows(nr);
                     } else if (focus.field === 'accledger' && focus.rowIdx !== undefined) {
                       const ne = [...accEntries]; ne[focus.rowIdx].ledgerName = newItem; setAccEntries(ne);
-                    } else setPartyName(newItem);
+                    } else {
+                      applyPartyLedgerSelection(newItem, { forceFreshFromLedger: true });
+                    }
                     return;
                   }
 
@@ -14213,8 +14250,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
                     ne[focus.rowIdx] = { ...ne[focus.rowIdx], ledgerId: newItem.id, ledgerName: newItem.name };
                     setAccEntries(ne);
                   } else {
-                    setPartyName(newItem.name);
-                    setPartyBalance(getLedgerClosingBalance(newItem, vouchers));
+                    applyPartyLedgerSelection(newItem, { forceFreshFromLedger: true });
                   }
                 }
               });
@@ -18529,6 +18565,26 @@ function numberToWords(num: number): string {
   return result;
 }
 
+type PrintPaperSizeKey = 'A4' | 'A5' | 'Letter' | 'Legal' | 'A3' | 'HalfA4';
+
+const PRINT_PAPER_SIZE_MAP: Record<PrintPaperSizeKey, {
+  label: string;
+  cssSize: string;
+  electronPageSize?: 'A4' | 'A5' | 'Letter' | 'Legal' | 'A3';
+  widthMm: number;
+  heightMm: number;
+  padTopMm: number;
+  padSideMm: number;
+  scale: number;
+}> = {
+  A4: { label: 'A4 (210 × 297 mm)', cssSize: 'A4 portrait', electronPageSize: 'A4', widthMm: 210, heightMm: 297, padTopMm: 8, padSideMm: 10, scale: 1.0 },
+  A5: { label: 'A5 (148 × 210 mm)', cssSize: 'A5 portrait', electronPageSize: 'A5', widthMm: 148, heightMm: 210, padTopMm: 5, padSideMm: 6, scale: 0.70 },
+  Letter: { label: 'Letter (216 × 279 mm)', cssSize: 'letter portrait', electronPageSize: 'Letter', widthMm: 215.9, heightMm: 279.4, padTopMm: 8, padSideMm: 10, scale: 0.96 },
+  Legal: { label: 'Legal (216 × 356 mm)', cssSize: 'legal portrait', electronPageSize: 'Legal', widthMm: 215.9, heightMm: 355.6, padTopMm: 9, padSideMm: 10, scale: 1.04 },
+  A3: { label: 'A3 (297 × 420 mm)', cssSize: 'A3 portrait', electronPageSize: 'A3', widthMm: 297, heightMm: 420, padTopMm: 11, padSideMm: 14, scale: 1.38 },
+  HalfA4: { label: 'Half A4 (210 × 148 mm)', cssSize: '210mm 148mm', widthMm: 210, heightMm: 148, padTopMm: 4, padSideMm: 8, scale: 0.68 },
+};
+
 function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onSelectVoucher, onBack }: {
   vouchers: Voucher[]; company: Company | null; companies?: Company[]; printVoucher: Voucher | null; ledgers: Ledger[]; onSelectVoucher: (v: Voucher) => void; onBack?: () => void;
 }) {
@@ -18537,6 +18593,18 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
   const [numCopies, setNumCopies] = useState(1);
   const [showOptions, setShowOptions] = useState(true);
   const [tempCopies, setTempCopies] = useState(1);
+  const [paperSize, setPaperSize] = useState<PrintPaperSizeKey>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('ledgerx_print_paper_size') as PrintPaperSizeKey | null;
+      if (saved && PRINT_PAPER_SIZE_MAP[saved]) return saved;
+    }
+    return 'A4';
+  });
+  const activePaper = PRINT_PAPER_SIZE_MAP[paperSize] || PRINT_PAPER_SIZE_MAP.A4;
+  const handlePaperSizeChange = (nextSize: PrintPaperSizeKey) => {
+    setPaperSize(nextSize);
+    try { localStorage.setItem('ledgerx_print_paper_size', nextSize); } catch { }
+  };
 
   const normalizeType = (t?: string) => {
     if (!t) return '';
@@ -18597,7 +18665,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showOptions, tempCopies, onBack]);
+  }, [showOptions, tempCopies, paperSize, onBack]);
 
   const allPrintableVouchers = useMemo(() => {
     return vouchers.filter(item => PRINTABLE_TYPES.some(pt => isSameType(pt, item.type)));
@@ -18680,6 +18748,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             silent: false,
             printBackground: true,
             duplexMode: 'simplex',
+            ...(activePaper.electronPageSize ? { pageSize: activePaper.electronPageSize } : {}),
           });
         } catch (e) {
           console.warn("Desktop printDocument failed, falling back to window.print():", e);
@@ -18805,13 +18874,13 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
   };
 
   const renderInvoice = (copyIdx: number) => {
-    const isIndia = (company?.country || 'India').trim().toLowerCase() === 'india';
+    const isIndia = (currentCompany?.country || company?.country || 'India').trim().toLowerCase() === 'india';
     const isSales = v.type === 'Sales';
     const copyLabels = ["ORIGINAL FOR RECIPIENT", "DUPLICATE FOR TRANSPORTER", "TRIPLICATE FOR SUPPLIER", "EXTRA COPY"];
 
-    const printCompanyCode = companyDataFolderService.getCompanyFolderCode(company, companies);
-    const printConfig = printConfigService.loadPrintConfig(printCompanyCode, company);
-    const f8Config: F8SalesPrintConfig = printConfig.f8SalesConfig || printConfigService.getDefaultPrintConfig(company).f8SalesConfig!;
+    const printCompanyCode = companyDataFolderService.getCompanyFolderCode(currentCompany || company, companies);
+    const printConfig = printConfigService.loadPrintConfig(printCompanyCode, currentCompany || company);
+    const f8Config: F8SalesPrintConfig = printConfig.f8SalesConfig || printConfigService.getDefaultPrintConfig(currentCompany || company).f8SalesConfig!;
 
     // Multi-country F8 Sales Switch:
     // If voucher is Sales and company country is outside India, render Image One (Modern International format)
@@ -18820,7 +18889,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
         <InternationalSalesInvoicePrint
           key={copyIdx}
           voucher={v}
-          company={company}
+          company={currentCompany || company}
           ledgers={ledgers}
           copyIndex={copyIdx}
           copyLabel={copyLabels[copyIdx] || copyLabels[3]}
@@ -18833,7 +18902,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
 
     // Column visibility - strictly based on stock item showInclTax/showAmtInclTax/showDiscount flags
     // If user sets these to "No" during item creation, columns will NOT appear in print preview
-    const showDiscount = !!company?.showDiscount;
+    const showDiscount = !!(currentCompany?.showDiscount ?? company?.showDiscount);
     const showInclRate = v.inventoryEntries.some((e: any) => e.showInclTax === true);
     const showAmtIncl = v.inventoryEntries.some((e: any) => e.showAmtInclTax === true);
 
@@ -18870,6 +18939,465 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
     const invoiceTitle = v.type === 'Credit Note' ? 'CREDIT NOTE' : v.type === 'Debit Note' ? 'DEBIT NOTE' : (isSales && f8Config?.documentTitle?.enabled && f8Config?.documentTitle?.value ? f8Config.documentTitle.value : 'TAX INVOICE');
     const supplierInvNo = pd?.supplierInvNo || '';
     const supplierInvDate = pd?.supplierInvDate || '';
+
+    // ===== INDIA TALLYPRIME TAX INVOICE (Exact PDF Reference Layout + Paper-Size Proportional Scaling) =====
+    if (isSales && isIndia) {
+      const sc = activePaper.scale;
+      const spx = (px: number) => Math.round(px * sc * 100) / 100;
+      const compObj = currentCompany || company;
+      const copyBadge = `(${copyLabels[copyIdx] || copyLabels[3]})`;
+      const shipStateStr = pd?.shipState || pd?.buyerState || partyLedger?.state || '';
+      const buyerStateStr = pd?.buyerState || partyLedger?.state || '';
+      const totalQtyVal = (v?.inventoryEntries || []).reduce((s: number, e: any) => s + (Number(e.qty) || 0), 0);
+      const primaryUnitStr = v?.inventoryEntries?.[0]?.unit || '';
+      const totalTaxVal = hsnRows.reduce((s, r) => s + r.cgst + r.sgst + r.igst, 0);
+      const blankFillerCount = paperSize === 'HalfA4'
+        ? Math.max(0, 3 - (v?.inventoryEntries?.length || 0))
+        : Math.max(0, 9 - (v?.inventoryEntries?.length || 0));
+
+      const tCell: React.CSSProperties = {
+        borderRight: '1px solid #000',
+        padding: `${spx(2.5)}px ${spx(5)}px`,
+        fontSize: spx(9.5),
+        fontWeight: 400,
+        verticalAlign: 'top',
+        color: '#000',
+      };
+      const tHead: React.CSSProperties = {
+        ...tCell,
+        borderBottom: '1px solid #000',
+        fontWeight: 400,
+        textAlign: 'center',
+        padding: `${spx(3)}px ${spx(5)}px`,
+        fontSize: spx(9),
+      };
+      const metaCell: React.CSSProperties = {
+        padding: `${spx(2.5)}px ${spx(6)}px`,
+        borderBottom: '1px solid #000',
+        fontSize: spx(8.8),
+        fontWeight: 400,
+        lineHeight: 1.3,
+        minHeight: spx(26),
+      };
+      const hsnHead: React.CSSProperties = {
+        border: '1px solid #000',
+        padding: `${spx(2.5)}px ${spx(4)}px`,
+        fontSize: spx(8.5),
+        fontWeight: 400,
+        textAlign: 'center',
+        verticalAlign: 'middle',
+      };
+      const hsnCell: React.CSSProperties = {
+        border: '1px solid #000',
+        padding: `${spx(2)}px ${spx(4)}px`,
+        fontSize: spx(8.8),
+        fontWeight: 400,
+      };
+      const cleanTaxLabel = (rawName: string) => rawName.replace(/\s*Payable$/i, '').trim();
+
+      return (
+        <div
+          key={copyIdx}
+          className="invoice-copy india-tally-invoice"
+          style={{
+            width: `${activePaper.widthMm}mm`,
+            minHeight: `${activePaper.heightMm}mm`,
+            margin: '0 auto 24px auto',
+            padding: `${activePaper.padTopMm}mm ${activePaper.padSideMm}mm`,
+            background: '#ffffff',
+            fontFamily: 'Arial, Helvetica, sans-serif',
+            fontSize: spx(9.5),
+            fontWeight: 400,
+            color: '#000000',
+            position: 'relative',
+            boxSizing: 'border-box',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
+          }}
+        >
+          {/* TOP OUTER TITLE & COPY LABEL (Sits cleanly inside safe page margin, never clipped) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', marginBottom: spx(3) }}>
+            <div />
+            <div style={{ fontSize: spx(12), fontWeight: 700, textAlign: 'center', letterSpacing: 0.3 }}>{invoiceTitle}</div>
+            <div style={{ fontSize: spx(9.2), fontStyle: 'italic', fontWeight: 400, textAlign: 'right' }}>{copyBadge}</div>
+          </div>
+
+          {/* MAIN OUTER BORDER BOX */}
+          <div style={{ border: '1px solid #000', flex: 1, display: 'flex', flexDirection: 'column' }}>
+            {/* HEADER + PARTY + DISPATCH METADATA */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1.06fr 1fr', borderBottom: '1px solid #000' }}>
+              {/* LEFT: Seller -> Consignee -> Buyer */}
+              <div style={{ borderRight: '1px solid #000', display: 'flex', flexDirection: 'column' }}>
+                {/* Seller Info */}
+                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, borderBottom: '1px solid #000', display: 'flex', gap: spx(6), alignItems: 'flex-start' }}>
+                  {compObj?.showLogo && compObj?.logo && (
+                    <img src={compObj.logo} alt="Logo" style={{ width: spx(54), height: spx(54), objectFit: 'contain', flexShrink: 0 }} />
+                  )}
+                  <div style={{ flex: 1, fontSize: spx(9), fontWeight: 400, lineHeight: 1.28 }}>
+                    <div style={{ fontWeight: 700, fontSize: spx(10.5), marginBottom: spx(1) }}>{compObj?.name || 'Company Name'}</div>
+                    {(compObj?.address || compObj?.pinCode) && (
+                      <div style={{ whiteSpace: 'pre-wrap' }}>{compObj?.address}{compObj?.pinCode ? ' - ' + compObj.pinCode : ''}</div>
+                    )}
+                    {compObj?.gstin && <div>GSTIN/UIN: {compObj.gstin}</div>}
+                    <div>State Name : {compObj?.state || '—'}, Code : {stateCode(compObj?.state || '')}</div>
+                    {compObj?.email && <div>E-Mail : {compObj.email}</div>}
+                    {compObj?.telephone && <div>Ph : {compObj.telephone}</div>}
+                    {compObj?.showMobile && compObj?.mobile && <div>Mob : {compObj.mobile}</div>}
+                    {compObj?.showWebsite && compObj?.website && <div>Web : {compObj.website}</div>}
+                  </div>
+                </div>
+
+                {/* Consignee (Ship to) */}
+                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, borderBottom: '1px solid #000', fontSize: spx(9.2), fontWeight: 400, lineHeight: 1.3 }}>
+                  <div style={{ fontSize: spx(8.8), fontWeight: 400 }}>Consignee (Ship to)</div>
+                  <div style={{ fontWeight: 700, fontSize: spx(10.5), marginTop: spx(1) }}>{pd?.shipName || v.partyName}</div>
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{pd?.shipAddress || pd?.buyerAddress || partyLedger?.address || ''}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(74)}px 1fr`, marginTop: spx(1) }}>
+                    <span>GSTIN/UIN</span><span>: {pd?.shipGstin || pd?.buyerGstin || partyLedger?.gstin || ''}</span>
+                    <span>State Name</span><span>: {shipStateStr}{shipStateStr ? `, Code : ${stateCode(shipStateStr)}` : ''}</span>
+                  </div>
+                </div>
+
+                {/* Buyer (Bill to) */}
+                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, flex: 1, fontSize: spx(9.2), fontWeight: 400, lineHeight: 1.3 }}>
+                  <div style={{ fontSize: spx(8.8), fontWeight: 400 }}>Buyer (Bill to)</div>
+                  <div style={{ fontWeight: 700, fontSize: spx(10.5), marginTop: spx(1) }}>{pd?.buyerName || v.partyName}</div>
+                  <div style={{ whiteSpace: 'pre-wrap' }}>{pd?.buyerAddress || partyLedger?.address || ''}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(74)}px 1fr`, marginTop: spx(1) }}>
+                    <span>GSTIN/UIN</span><span>: {pd?.buyerGstin || partyLedger?.gstin || ''}</span>
+                    <span>State Name</span><span>: {buyerStateStr}{buyerStateStr ? `, Code : ${stateCode(buyerStateStr)}` : ''}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT: 7-row Tally Invoice & Dispatch Metadata + Terms of Delivery */}
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Invoice No.</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{v.voucherNo || ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Dated</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{v.date || ''}</div>
+                  </div>
+
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Delivery Note</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.deliveryNoteNo || ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Mode/Terms of Payment</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{pd?.termsOfDelivery || (f8Config?.paymentTerms?.enabled ? f8Config.paymentTerms.value : '') || ''}</div>
+                  </div>
+
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Reference No. &amp; Date.</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{v.refNo && v.refNo !== v.voucherNo ? v.refNo : ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Other References</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.carrierNameAgent || ''}</div>
+                  </div>
+
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Buyer&apos;s Order No.</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{pd?.buyerOrderNo || ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Dated</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{pd?.buyerOrderDate || ''}</div>
+                  </div>
+
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Dispatch Doc No.</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.dispatchDocNo || ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Delivery Note Date</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.billOfLadingDate || ''}</div>
+                  </div>
+
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Dispatched through</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.dispatchedThrough || ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Destination</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.destination || ''}</div>
+                  </div>
+
+                  <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
+                    <div>Bill of Lading/LR-RR No.</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.billOfLadingNo || ''}</div>
+                  </div>
+                  <div style={metaCell}>
+                    <div>Motor Vehicle No.</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.motorVehicleNo || ''}</div>
+                  </div>
+                </div>
+
+                <div style={{ padding: `${spx(3)}px ${spx(6)}px`, flex: 1, minHeight: spx(38), fontSize: spx(8.8), fontWeight: 400 }}>
+                  <div>Terms of Delivery</div>
+                  {pd?.termsOfDelivery && <div style={{ fontWeight: 700, fontSize: spx(9.2), marginTop: spx(1) }}>{pd.termsOfDelivery}</div>}
+                </div>
+              </div>
+            </div>
+
+            {/* ITEMS TABLE */}
+            <table style={{ width: '100%', borderCollapse: 'collapse', flex: 1 }}>
+              <thead>
+                <tr>
+                  <th style={{ ...tHead, width: spx(24) }}>Sl<br />No.</th>
+                  <th style={{ ...tHead, textAlign: 'center' }}>Description of Goods</th>
+                  <th style={{ ...tHead, width: spx(64) }}>HSN/SAC</th>
+                  <th style={{ ...tHead, width: spx(66) }}>Quantity</th>
+                  {showInclRate && <th style={{ ...tHead, width: spx(58) }}>Rate (Incl.)</th>}
+                  <th style={{ ...tHead, width: spx(56) }}>Rate</th>
+                  <th style={{ ...tHead, width: spx(32) }}>per</th>
+                  {showDiscount && <th style={{ ...tHead, width: spx(38) }}>Disc%</th>}
+                  <th style={{ ...tHead, width: spx(84), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>Amount</th>
+                  {showAmtIncl && <th style={{ ...tHead, width: spx(84), borderRight: 'none' }}>Amt (Incl.)</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {(v?.inventoryEntries || []).map((e: any, idx: number) => (
+                  <tr key={idx}>
+                    <td style={{ ...tCell, textAlign: 'center' }}>{idx + 1}</td>
+                    <td style={tCell}>
+                      <div style={{ fontWeight: 700, fontSize: spx(10) }}>{e.itemName || (e as any).stockItem?.name}</div>
+                      {e.desc1 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc1}</div>}
+                      {e.desc2 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc2}</div>}
+                      {e.desc3 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc3}</div>}
+                    </td>
+                    <td style={{ ...tCell, textAlign: 'left' }}>{e.hsnCode || ''}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10) }}>{fmt(e.qty)} {e.unit}</td>
+                    {showInclRate && <td style={{ ...tCell, textAlign: 'right' }}>{fmt(e.rateInclTax)}</td>}
+                    <td style={{ ...tCell, textAlign: 'right' }}>{fmt(e.rate)}</td>
+                    <td style={{ ...tCell, textAlign: 'center' }}>{e.unit}</td>
+                    {showDiscount && <td style={{ ...tCell, textAlign: 'right' }}>{e.discountPerc > 0 ? e.discountPerc + '%' : ''}</td>}
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(e.amount)}</td>
+                    {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', borderRight: 'none' }}>{fmt(e.amountInclTax)}</td>}
+                  </tr>
+                ))}
+
+                {/* Spacer after line items */}
+                <tr style={{ height: spx(10) }}>
+                  <td style={tCell} /><td style={tCell} /><td style={tCell} /><td style={tCell} />
+                  {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
+                  {showDiscount && <td style={tCell} />}
+                  <td style={{ ...tCell, borderRight: showAmtIncl ? '1px solid #000' : 'none' }} />
+                  {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
+                </tr>
+
+                {/* Additional Ledgers */}
+                {addlEntries.map((ae, idx) => (
+                  <tr key={'addl-' + idx}>
+                    <td style={tCell} />
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, paddingRight: spx(12) }}>{getEntryLedgerName(ae)}</td>
+                    <td style={tCell} /><td style={tCell} />
+                    {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
+                    {showDiscount && <td style={tCell} />}
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(ae.amount)}</td>
+                    {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
+                  </tr>
+                ))}
+
+                {/* GST Tax Lines (CGST / SGST / IGST bold) */}
+                {taxEntries.map((te, idx) => (
+                  <tr key={'tax-' + idx}>
+                    <td style={tCell} />
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), paddingRight: spx(12) }}>{cleanTaxLabel(getEntryLedgerName(te))}</td>
+                    <td style={tCell} /><td style={tCell} />
+                    {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
+                    {showDiscount && <td style={tCell} />}
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(te.amount)}</td>
+                    {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
+                  </tr>
+                ))}
+
+                {/* Round Off */}
+                {roundOffAmt !== 0 && (
+                  <tr>
+                    <td style={tCell} />
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, paddingRight: spx(12) }}>Round Off {isRoundOffDeduction ? '(-)' : '(+)'}</td>
+                    <td style={tCell} /><td style={tCell} />
+                    {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
+                    {showDiscount && <td style={tCell} />}
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>
+                      {isRoundOffDeduction ? `-${fmt(Math.abs(roundOffAmt))}` : fmt(Math.abs(roundOffAmt))}
+                    </td>
+                    {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
+                  </tr>
+                )}
+
+                {/* Tall vertical column filler lines matching TallyPrime */}
+                {Array.from({ length: blankFillerCount }).map((_, i) => (
+                  <tr key={'blank-' + i} style={{ height: spx(18) }}>
+                    <td style={tCell} /><td style={tCell} /><td style={tCell} /><td style={tCell} />
+                    {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
+                    {showDiscount && <td style={tCell} />}
+                    <td style={{ ...tCell, borderRight: showAmtIncl ? '1px solid #000' : 'none' }} />
+                    {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000' }}>
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 400 }} colSpan={2}>Total</td>
+                  <td style={tCell} />
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10) }}>{fmt(totalQtyVal)} {primaryUnitStr}</td>
+                  {showInclRate && <td style={tCell} />}
+                  <td style={tCell} />
+                  <td style={tCell} />
+                  {showDiscount && <td style={tCell} />}
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>₹ {fmt(v.total)}</td>
+                  {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), borderRight: 'none' }}>₹ {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
+                </tr>
+              </tfoot>
+            </table>
+
+            {/* AMOUNT CHARGEABLE IN WORDS */}
+            <div style={{ padding: `${spx(3)}px ${spx(6)}px`, borderBottom: '1px solid #000' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: spx(8.8), fontWeight: 400 }}>
+                <span>Amount Chargeable (in words)</span>
+                <span style={{ fontStyle: 'italic' }}>E. &amp; O.E</span>
+              </div>
+              <div style={{ fontWeight: 700, fontSize: spx(10), marginTop: spx(1) }}>{numberToWords(v.total)}</div>
+            </div>
+
+            {/* HSN/SAC SUMMARY TABLE */}
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                {isInterState ? (
+                  <>
+                    <tr>
+                      <th style={{ ...hsnHead, borderLeft: 'none', borderTop: 'none' }} rowSpan={2}>HSN/SAC</th>
+                      <th style={{ ...hsnHead, borderTop: 'none' }} rowSpan={2}>Taxable<br />Value</th>
+                      <th style={{ ...hsnHead, borderTop: 'none' }} colSpan={2}>IGST</th>
+                      <th style={{ ...hsnHead, borderRight: 'none', borderTop: 'none' }} rowSpan={2}>Total<br />Tax Amount</th>
+                    </tr>
+                    <tr>
+                      <th style={hsnHead}>Rate</th>
+                      <th style={hsnHead}>Amount</th>
+                    </tr>
+                  </>
+                ) : (
+                  <>
+                    <tr>
+                      <th style={{ ...hsnHead, borderLeft: 'none', borderTop: 'none' }} rowSpan={2}>HSN/SAC</th>
+                      <th style={{ ...hsnHead, borderTop: 'none' }} rowSpan={2}>Taxable<br />Value</th>
+                      <th style={{ ...hsnHead, borderTop: 'none' }} colSpan={2}>CGST</th>
+                      <th style={{ ...hsnHead, borderTop: 'none' }} colSpan={2}>SGST/UTGST</th>
+                      <th style={{ ...hsnHead, borderRight: 'none', borderTop: 'none' }} rowSpan={2}>Total<br />Tax Amount</th>
+                    </tr>
+                    <tr>
+                      <th style={hsnHead}>Rate</th>
+                      <th style={hsnHead}>Amount</th>
+                      <th style={hsnHead}>Rate</th>
+                      <th style={hsnHead}>Amount</th>
+                    </tr>
+                  </>
+                )}
+              </thead>
+              <tbody>
+                {hsnRows.map((hr, idx) => (
+                  <tr key={idx}>
+                    <td style={{ ...hsnCell, borderLeft: 'none', textAlign: 'left' }}>{hr.hsnCode}</td>
+                    <td style={{ ...hsnCell, textAlign: 'right' }}>{fmt(hr.taxable)}</td>
+                    {isInterState ? (
+                      <>
+                        <td style={{ ...hsnCell, textAlign: 'right' }}>{hr.rate}%</td>
+                        <td style={{ ...hsnCell, textAlign: 'right' }}>{fmt(hr.igst)}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td style={{ ...hsnCell, textAlign: 'right' }}>{hr.cgst > 0 ? (hr.rate / 2 + '%') : '0%'}</td>
+                        <td style={{ ...hsnCell, textAlign: 'right' }}>{fmt(hr.cgst)}</td>
+                        <td style={{ ...hsnCell, textAlign: 'right' }}>{hr.sgst > 0 ? (hr.rate / 2 + '%') : '0%'}</td>
+                        <td style={{ ...hsnCell, textAlign: 'right' }}>{fmt(hr.sgst)}</td>
+                      </>
+                    )}
+                    <td style={{ ...hsnCell, borderRight: 'none', textAlign: 'right' }}>{fmt(hr.cgst + hr.sgst + hr.igst)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{ fontWeight: 700 }}>
+                  <td style={{ ...hsnCell, borderLeft: 'none', textAlign: 'right', fontWeight: 700 }}>Total</td>
+                  <td style={{ ...hsnCell, textAlign: 'right', fontWeight: 700 }}>{fmt(hsnRows.reduce((s, r) => s + r.taxable, 0))}</td>
+                  {isInterState ? (
+                    <>
+                      <td style={hsnCell} />
+                      <td style={{ ...hsnCell, textAlign: 'right', fontWeight: 700 }}>{fmt(hsnRows.reduce((s, r) => s + r.igst, 0))}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td style={hsnCell} />
+                      <td style={{ ...hsnCell, textAlign: 'right', fontWeight: 700 }}>{fmt(hsnRows.reduce((s, r) => s + r.cgst, 0))}</td>
+                      <td style={hsnCell} />
+                      <td style={{ ...hsnCell, textAlign: 'right', fontWeight: 700 }}>{fmt(hsnRows.reduce((s, r) => s + r.sgst, 0))}</td>
+                    </>
+                  )}
+                  <td style={{ ...hsnCell, borderRight: 'none', textAlign: 'right', fontWeight: 700 }}>{fmt(totalTaxVal)}</td>
+                </tr>
+              </tfoot>
+            </table>
+
+            {/* TAX AMOUNT IN WORDS */}
+            <div style={{ padding: `${spx(4)}px ${spx(6)}px`, fontSize: spx(9), fontWeight: 400 }}>
+              <span>Tax Amount (in words) :</span>
+              <span style={{ fontWeight: 700, fontSize: spx(9.8), marginLeft: spx(8) }}>{numberToWords(totalTaxVal)}</span>
+            </div>
+
+            {/* DECLARATION & BANK DETAILS & AUTHORISED SIGNATORY */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', alignItems: 'end', marginTop: 'auto' }}>
+              <div style={{ padding: `${spx(6)}px ${spx(6)}px ${spx(5)}px`, fontSize: spx(8.8), fontWeight: 400, lineHeight: 1.35 }}>
+                <div style={{ textDecoration: 'underline', marginBottom: spx(2) }}>Declaration</div>
+                <div>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, fontSize: spx(9), fontWeight: 400, lineHeight: 1.32 }}>
+                  <div>Company&apos;s Bank Details</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(88)}px 1fr` }}>
+                    <span>Bank Name</span><span>: <b>{(f8Config?.bankName?.enabled && f8Config.bankName.value) || compObj?.bankName || ''}</b></span>
+                    <span>A/c No.</span><span>: <b>{(f8Config?.iban?.enabled && f8Config.iban.value) || compObj?.accountNo || ''}</b></span>
+                    <span>Branch &amp; IFS Code</span><span>: <b>{[compObj?.branch, (f8Config?.swift?.enabled && f8Config.swift.value) || compObj?.ifsc].filter(Boolean).join(' & ')}</b></span>
+                  </div>
+                </div>
+                <div style={{
+                  borderTop: '1px solid #000',
+                  borderLeft: '1px solid #000',
+                  padding: `${spx(3)}px ${spx(6)}px`,
+                  minHeight: spx(42),
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  textAlign: 'right',
+                }}>
+                  <div style={{ fontSize: spx(9.2), fontWeight: 700 }}>for {compObj?.name || ''}</div>
+                  <div style={{ fontSize: spx(9), fontWeight: 400 }}>
+                    {f8Config?.showAuthorisedSignatory?.enabled ? (f8Config.showAuthorisedSignatory.value || 'Authorised Signatory') : 'Authorised Signatory'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* BOTTOM OUTER FOOTERS */}
+          {compObj?.state && (
+            <div style={{ textAlign: 'center', fontSize: spx(9.2), fontWeight: 400, marginTop: spx(4) }}>
+              SUBJECT TO {compObj.state.toUpperCase()} JURISDICTION
+            </div>
+          )}
+          <div style={{ textAlign: 'center', fontSize: spx(8.5), fontWeight: 400, marginTop: spx(2) }}>
+            This is a Computer Generated Invoice
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div key={copyIdx} className="invoice-copy" style={{ width: '210mm', minHeight: '297mm', margin: '0 auto 30px auto', background: 'white', border: '1.5px solid #000', fontFamily: '"Arial Narrow", Arial, sans-serif', fontSize: 11, position: 'relative', boxSizing: 'border-box', padding: 0 }}>
@@ -19583,6 +20111,8 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
 
   return (
     <>
+      {/* Dynamic Paper Size Override for Print */}
+      <style>{`@media print { @page { size: ${activePaper.cssSize}; margin: 0 !important; } }`}</style>
       <div className="print-preview-main" style={{ display: 'flex', height: '100%', overflow: 'hidden', background: '#eef2f6' }}>
         {/* LEFT SIDEBAR: Print Dashboard */}
         <div className="no-print" style={{ width: 280, borderRight: '2px solid #1c5282', display: 'flex', flexDirection: 'column', background: '#fff', boxShadow: '2px 0 8px rgba(0,0,0,0.06)', zIndex: 10 }}>
@@ -19644,8 +20174,34 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             </select>
           </div>
 
-          {/* Action Button: Print */}
+          {/* Action Button: Print & Paper Size Selector */}
           <div style={{ padding: '10px 12px', borderBottom: '1px solid #e2e8f0' }}>
+            <div style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 10, fontWeight: 'bold', color: '#64748b', marginBottom: 3, display: 'flex', justifyContent: 'space-between' }}>
+                <span>PAPER SIZE</span>
+                <span style={{ color: '#0369a1' }}>{Math.round(activePaper.scale * 100)}% Font Scale</span>
+              </div>
+              <select
+                value={paperSize}
+                onChange={e => handlePaperSizeChange(e.target.value as PrintPaperSizeKey)}
+                style={{
+                  width: '100%',
+                  padding: '5px 8px',
+                  fontSize: 11.5,
+                  fontWeight: 'bold',
+                  color: '#0f172a',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 4,
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+              >
+                {(Object.keys(PRINT_PAPER_SIZE_MAP) as PrintPaperSizeKey[]).map(pk => (
+                  <option key={pk} value={pk}>{PRINT_PAPER_SIZE_MAP[pk].label}</option>
+                ))}
+              </select>
+            </div>
             <button
               onClick={() => setShowOptions(true)}
               disabled={!v}
@@ -19769,6 +20325,19 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 <input autoFocus type="number" className="form-input" style={{ width: 60, textAlign: 'center', fontWeight: 'bold' }}
                   value={tempCopies} onChange={e => setTempCopies(parseInt(e.target.value) || 1)}
                   onKeyDown={e => { if (e.key === 'Enter') handlePrint(); }} />
+              </div>
+              <div className="form-row" style={{ marginTop: 10 }}>
+                <label style={{ width: 150 }}>Paper Size</label><span className="colon">:</span>
+                <select
+                  className="form-input"
+                  style={{ flex: 1, fontWeight: 'bold' }}
+                  value={paperSize}
+                  onChange={e => handlePaperSizeChange(e.target.value as PrintPaperSizeKey)}
+                >
+                  {(Object.keys(PRINT_PAPER_SIZE_MAP) as PrintPaperSizeKey[]).map(pk => (
+                    <option key={pk} value={pk}>{PRINT_PAPER_SIZE_MAP[pk].label}</option>
+                  ))}
+                </select>
               </div>
               <div style={{ fontSize: 11, color: '#666', marginTop: 15, lineHeight: 1.4 }}>
                 1 Copy: Original<br />

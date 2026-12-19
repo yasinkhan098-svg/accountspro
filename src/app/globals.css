@@ -687,20 +687,33 @@ body {
     max-height: unset !important;
     overflow: visible !important;
   }
+
+  .invoice-copy.india-tally-invoice {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: unset !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    font-weight: 400 !important;
+    overflow: visible !important;
+  }
 }
 
-/* Print Preview Global Bold Styling */
-.invoice-copy,
+/* Print Preview Global Bold Styling (scoped away from India Tally Sales Invoice so normal labels vs bold values match TallyPrime PDF) */
+.invoice-copy:not(.india-tally-invoice),
 .accounting-voucher-copy {
   font-weight: 600;
   color: #000;
 }
-.invoice-copy table,
-.invoice-copy table th,
-.invoice-copy table td,
-.invoice-copy div,
-.invoice-copy span,
-.invoice-copy p {
+.invoice-copy:not(.india-tally-invoice) table,
+.invoice-copy:not(.india-tally-invoice) table th,
+.invoice-copy:not(.india-tally-invoice) table td,
+.invoice-copy:not(.india-tally-invoice) div,
+.invoice-copy:not(.india-tally-invoice) span,
+.invoice-copy:not(.india-tally-invoice) p {
   font-weight: 600;
 }
 .invoice-copy th {
