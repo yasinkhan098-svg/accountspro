@@ -13,6 +13,7 @@ import {
   ShoeTemplateRow,
   ShoesMeta,
   buildShoesMeta,
+  normalizeShoeGenderCode,
 } from './shoesCatalog';
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -308,12 +309,9 @@ export async function parseShoesSpreadsheetFile(file: File): Promise<ParsedShoeI
     const skuColorToken = skuParts.length >= 4 ? skuParts[skuHasBrand ? 3 : 2] : '';
     const skuSizeToken = skuParts.length >= 4 ? skuParts[skuHasBrand ? 4 : 3] : '';
 
-    const genderMatch = SHOE_GENDER_OPTIONS.find(
-      g => g.code === rawGender.toUpperCase() || g.label.toLowerCase() === rawGender.toLowerCase()
-    );
-    const genderCode: GenderCode =
-      genderMatch?.code ||
-      (SHOE_GENDER_OPTIONS.find(g => g.code === skuGenderToken)?.code || 'UNI');
+    const genderCode: GenderCode = rawGender
+      ? normalizeShoeGenderCode(rawGender)
+      : (skuGenderToken ? normalizeShoeGenderCode(skuGenderToken) : 'UNI');
 
     const typeMatch = FOOTWEAR_TYPE_OPTIONS.find(
       t =>

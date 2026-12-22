@@ -13,6 +13,7 @@ import {
   REGIONAL_SIZE_CONVERSION_CHART,
   SizeSystem,
   buildClothesMeta,
+  normalizeClothesGenderCode,
 } from './clothesCatalog';
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -309,10 +310,7 @@ export async function parseGarmentSpreadsheetFile(file: File): Promise<ParsedGar
     const rawFit = getCell(idxFit);
     const rawMaterial = getCell(idxMaterial);
 
-    // Resolve codes cleanly
-    const genderMatch = GENDER_OPTIONS.find(
-      g => g.code === rawGender.toUpperCase() || g.label.toLowerCase() === rawGender.toLowerCase()
-    );
+    // Resolve codes cleanly (handles Men, Women, Kids Boy, Kids Girl, legacy KID, Unisex)
     const skuParts = rawSku ? rawSku.split('-') : [];
     const skuHasBrand = skuParts.length >= 5;
     const skuGenderToken = skuParts.length >= 4 ? skuParts[skuHasBrand ? 1 : 0] : '';
@@ -320,9 +318,9 @@ export async function parseGarmentSpreadsheetFile(file: File): Promise<ParsedGar
     const skuColorToken = skuParts.length >= 4 ? skuParts[skuHasBrand ? 3 : 2] : '';
     const skuSizeToken = skuParts.length >= 4 ? skuParts[skuHasBrand ? 4 : 3] : '';
 
-    const genderCode: GenderCode =
-      genderMatch?.code ||
-      (GENDER_OPTIONS.find(g => g.code === skuGenderToken)?.code || 'UNI');
+    const genderCode: GenderCode = rawGender
+      ? normalizeClothesGenderCode(rawGender)
+      : (skuGenderToken ? normalizeClothesGenderCode(skuGenderToken) : 'UNI');
 
     const variantMatch = GARMENT_VARIANT_OPTIONS.find(
       v =>

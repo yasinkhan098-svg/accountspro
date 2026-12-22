@@ -1,5 +1,6 @@
 /**
  * Shoes (Footwear) Variant, Sub-Variant, Auto SKU & UK/US/EU/IN/CM Size Conversion Engine.
+ * Supports strict Gender separation: Men (MEN), Women (WMN), Kids Boy (BOY), Kids Girl (GRL), Unisex (UNI).
  * Standard retail SKU format: [BRAND_PREFIX-][GENDER]-[TYPE]-[COLOR]-[SIZE]
  */
 import type { GenderCode } from './clothesCatalog';
@@ -29,7 +30,7 @@ export interface FootwearTypeOption {
   category: string;
   defaultClosure: string;
   defaultMaterial: string;
-  preferredGenders: GenderCode[];
+  allowedGenders: GenderCode[];
 }
 
 export interface FootwearColorOption {
@@ -42,28 +43,37 @@ export interface FootwearSizeOption {
   code: string;
   label: string;
   group: 'Men UK' | 'Women UK' | 'Kids C' | 'Kids J';
+  allowedGenders: GenderCode[];
 }
 
 export const SHOE_GENDER_OPTIONS: { code: GenderCode; label: string; icon: string }[] = [
   { code: 'MEN', label: 'Men', icon: '👞' },
   { code: 'WMN', label: 'Women', icon: '👠' },
-  { code: 'KID', label: 'Kids', icon: '👟' },
+  { code: 'BOY', label: 'Kids Boy', icon: '👟' },
+  { code: 'GRL', label: 'Kids Girl', icon: '🥿' },
   { code: 'UNI', label: 'Unisex', icon: '🥾' },
 ];
 
 export const FOOTWEAR_TYPE_OPTIONS: FootwearTypeOption[] = [
-  { code: 'SNK', label: 'Sneakers', category: 'Casual', defaultClosure: 'Lace-Up', defaultMaterial: 'Synthetic Leather', preferredGenders: ['MEN', 'WMN', 'KID', 'UNI'] },
-  { code: 'RUN', label: 'Running / Sports', category: 'Sports', defaultClosure: 'Lace-Up', defaultMaterial: 'Breathable Mesh', preferredGenders: ['MEN', 'WMN', 'KID', 'UNI'] },
-  { code: 'FRM', label: 'Formal Shoes', category: 'Formal', defaultClosure: 'Lace-Up', defaultMaterial: 'Genuine Leather', preferredGenders: ['MEN', 'WMN'] },
-  { code: 'LOF', label: 'Loafers', category: 'Casual', defaultClosure: 'Slip-On', defaultMaterial: 'Suede', preferredGenders: ['MEN', 'WMN', 'UNI'] },
-  { code: 'BOT', label: 'Boots', category: 'Outdoor', defaultClosure: 'Zipper', defaultMaterial: 'Synthetic Leather', preferredGenders: ['MEN', 'WMN', 'KID', 'UNI'] },
-  { code: 'SND', label: 'Sandals / Floaters', category: 'Everyday', defaultClosure: 'Velcro Strap', defaultMaterial: 'EVA/Rubber', preferredGenders: ['MEN', 'WMN', 'KID', 'UNI'] },
-  { code: 'FLP', label: 'Flip-Flops / Sliders', category: 'Home/Beach', defaultClosure: 'Slip-On', defaultMaterial: 'Rubber', preferredGenders: ['MEN', 'WMN', 'KID', 'UNI'] },
-  { code: 'HEL', label: 'Heels', category: 'Party/Formal', defaultClosure: 'Buckle Strap', defaultMaterial: 'Faux Leather', preferredGenders: ['WMN'] },
-  { code: 'FLT', label: 'Flats / Ballerinas', category: 'Casual', defaultClosure: 'Slip-On', defaultMaterial: 'Canvas/PU', preferredGenders: ['WMN', 'KID'] },
-  { code: 'ETH', label: 'Ethnic (Jutti / Kolhapuri)', category: 'Ethnic', defaultClosure: 'Slip-On', defaultMaterial: 'Embroidered Leather', preferredGenders: ['MEN', 'WMN', 'KID'] },
-  { code: 'SCH', label: 'School Shoes', category: 'School', defaultClosure: 'Velcro Strap', defaultMaterial: 'Synthetic', preferredGenders: ['KID'] },
+  { code: 'SNK', label: 'Sneakers / Canvas / LED Shoes', category: 'Casual', defaultClosure: 'Lace-Up', defaultMaterial: 'Synthetic Leather', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
+  { code: 'RUN', label: 'Running / Sports / Walking / PT', category: 'Sports', defaultClosure: 'Lace-Up', defaultMaterial: 'Breathable Mesh', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
+  { code: 'FRM', label: 'Formal Shoes (Oxford / Derby / Pumps)', category: 'Formal', defaultClosure: 'Lace-Up', defaultMaterial: 'Genuine Leather', allowedGenders: ['MEN', 'WMN', 'BOY'] },
+  { code: 'LOF', label: 'Loafers / Slip-Ons', category: 'Casual / Formal', defaultClosure: 'Slip-On', defaultMaterial: 'Suede / Leather', allowedGenders: ['MEN', 'WMN', 'BOY', 'UNI'] },
+  { code: 'BOT', label: 'Boots / Ankle / Rain Boots', category: 'Outdoor / Monsoon', defaultClosure: 'Zipper / Lace-Up', defaultMaterial: 'Synthetic / Rubber', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
+  { code: 'SND', label: 'Sandals / Floaters / Peshawari', category: 'Everyday', defaultClosure: 'Velcro / Buckle Strap', defaultMaterial: 'EVA/Rubber', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
+  { code: 'FLP', label: 'Flip-Flops / Sliders / Bathroom Slippers', category: 'Home/Beach', defaultClosure: 'Slip-On', defaultMaterial: 'Rubber / EVA', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
+  { code: 'CLG', label: 'Clogs / Crocs / Monsoon Slippers', category: 'Monsoon / Comfort', defaultClosure: 'Slip-On / Backstrap', defaultMaterial: 'EVA Foam', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
+  { code: 'HEL', label: 'Heels (Block / Kitten / Stilettos / Wedges)', category: 'Party/Formal', defaultClosure: 'Buckle Strap', defaultMaterial: 'Faux Leather', allowedGenders: ['WMN', 'GRL'] },
+  { code: 'FLT', label: 'Flats / Ballerinas / Bellies / Mules', category: 'Casual', defaultClosure: 'Slip-On', defaultMaterial: 'Canvas/PU', allowedGenders: ['WMN', 'GRL'] },
+  { code: 'ETH', label: 'Ethnic (Mojari / Jutti / Kolhapuri)', category: 'Ethnic', defaultClosure: 'Slip-On', defaultMaterial: 'Embroidered Leather', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL'] },
+  { code: 'SCH', label: 'School Shoes (Black / White PT)', category: 'School', defaultClosure: 'Velcro Strap', defaultMaterial: 'Synthetic', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'SAF', label: 'Safety / Industrial Steel-Toe Shoes', category: 'Workwear', defaultClosure: 'Lace-Up', defaultMaterial: 'Genuine Leather / Steel Toe', allowedGenders: ['MEN', 'UNI'] },
+  { code: 'SCK', label: 'Shoe Socks / Sports Socks', category: 'Footwear Socks', defaultClosure: 'Stretch', defaultMaterial: 'Combed Cotton', allowedGenders: ['MEN', 'WMN', 'BOY', 'GRL', 'UNI'] },
 ];
+
+export function getFootwearTypesForGender(genderCode: GenderCode): FootwearTypeOption[] {
+  return FOOTWEAR_TYPE_OPTIONS.filter(t => t.allowedGenders.includes(genderCode));
+}
 
 export const FOOTWEAR_COLOR_OPTIONS: FootwearColorOption[] = [
   { code: 'BLK', label: 'Black', hex: '#111827' },
@@ -84,35 +94,38 @@ export const FOOTWEAR_COLOR_OPTIONS: FootwearColorOption[] = [
 ];
 
 export const FOOTWEAR_SIZE_OPTIONS: FootwearSizeOption[] = [
-  // Women UK03 - UK05 (overlap UK06-UK09 included cleanly below)
-  { code: 'UK03', label: 'UK 3 (Women)', group: 'Women UK' },
-  { code: 'UK04', label: 'UK 4 (Women)', group: 'Women UK' },
-  { code: 'UK05', label: 'UK 5 (Women)', group: 'Women UK' },
-  { code: 'UK06', label: 'UK 6', group: 'Men UK' },
-  { code: 'UK07', label: 'UK 7', group: 'Men UK' },
-  { code: 'UK08', label: 'UK 8', group: 'Men UK' },
-  { code: 'UK09', label: 'UK 9', group: 'Men UK' },
-  { code: 'UK10', label: 'UK 10 (Men)', group: 'Men UK' },
-  { code: 'UK11', label: 'UK 11 (Men)', group: 'Men UK' },
-  { code: 'UK12', label: 'UK 12 (Men)', group: 'Men UK' },
+  { code: 'UK03', label: 'UK 3 (Women)', group: 'Women UK', allowedGenders: ['WMN'] },
+  { code: 'UK04', label: 'UK 4 (Women)', group: 'Women UK', allowedGenders: ['WMN'] },
+  { code: 'UK05', label: 'UK 5 (Women)', group: 'Women UK', allowedGenders: ['WMN'] },
+  { code: 'UK06', label: 'UK 6', group: 'Men UK', allowedGenders: ['MEN', 'WMN', 'UNI'] },
+  { code: 'UK07', label: 'UK 7', group: 'Men UK', allowedGenders: ['MEN', 'WMN', 'UNI'] },
+  { code: 'UK08', label: 'UK 8', group: 'Men UK', allowedGenders: ['MEN', 'WMN', 'UNI'] },
+  { code: 'UK09', label: 'UK 9', group: 'Men UK', allowedGenders: ['MEN', 'WMN', 'UNI'] },
+  { code: 'UK10', label: 'UK 10 (Men)', group: 'Men UK', allowedGenders: ['MEN', 'UNI'] },
+  { code: 'UK11', label: 'UK 11 (Men)', group: 'Men UK', allowedGenders: ['MEN', 'UNI'] },
+  { code: 'UK12', label: 'UK 12 (Men)', group: 'Men UK', allowedGenders: ['MEN', 'UNI'] },
   // Kids Toddlers / Young Kids C04 - C13
-  { code: 'C04', label: 'C04 (Toddler)', group: 'Kids C' },
-  { code: 'C05', label: 'C05 (Toddler)', group: 'Kids C' },
-  { code: 'C06', label: 'C06 (Toddler)', group: 'Kids C' },
-  { code: 'C07', label: 'C07 (Kids)', group: 'Kids C' },
-  { code: 'C08', label: 'C08 (Kids)', group: 'Kids C' },
-  { code: 'C09', label: 'C09 (Kids)', group: 'Kids C' },
-  { code: 'C10', label: 'C10 (Kids)', group: 'Kids C' },
-  { code: 'C11', label: 'C11 (Kids)', group: 'Kids C' },
-  { code: 'C12', label: 'C12 (Kids)', group: 'Kids C' },
-  { code: 'C13', label: 'C13 (Kids)', group: 'Kids C' },
+  { code: 'C04', label: 'C04 (Toddler)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C05', label: 'C05 (Toddler)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C06', label: 'C06 (Toddler)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C07', label: 'C07 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C08', label: 'C08 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C09', label: 'C09 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C10', label: 'C10 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C11', label: 'C11 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C12', label: 'C12 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'C13', label: 'C13 (Kids)', group: 'Kids C', allowedGenders: ['BOY', 'GRL'] },
   // Kids Juniors J01 - J05
-  { code: 'J01', label: 'J01 (Junior UK 1)', group: 'Kids J' },
-  { code: 'J02', label: 'J02 (Junior UK 2)', group: 'Kids J' },
-  { code: 'J03', label: 'J03 (Junior UK 3)', group: 'Kids J' },
-  { code: 'J04', label: 'J04 (Junior UK 4)', group: 'Kids J' },
-  { code: 'J05', label: 'J05 (Junior UK 5)', group: 'Kids J' },
+  { code: 'J01', label: 'J01 (Junior UK 1)', group: 'Kids J', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'J02', label: 'J02 (Junior UK 2)', group: 'Kids J', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'J03', label: 'J03 (Junior UK 3)', group: 'Kids J', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'J04', label: 'J04 (Junior UK 4)', group: 'Kids J', allowedGenders: ['BOY', 'GRL'] },
+  { code: 'J05', label: 'J05 (Junior UK 5)', group: 'Kids J', allowedGenders: ['BOY', 'GRL'] },
 ];
+
+export function getFootwearSizesForGender(genderCode: GenderCode): FootwearSizeOption[] {
+  return FOOTWEAR_SIZE_OPTIONS.filter(s => s.allowedGenders.includes(genderCode));
+}
 
 export const FOOTWEAR_CLOSURE_PRESETS: string[] = [
   'Lace-Up',
@@ -123,6 +136,8 @@ export const FOOTWEAR_CLOSURE_PRESETS: string[] = [
   'Toe-Ring Slip-On',
   'Slip-On Sock',
   'Zipper',
+  'Slip-On / Backstrap',
+  'Stretch',
 ];
 
 export const FOOTWEAR_MATERIAL_PRESETS: string[] = [
@@ -137,9 +152,11 @@ export const FOOTWEAR_MATERIAL_PRESETS: string[] = [
   'Vegan Leather',
   'Canvas/PU',
   'EVA/Rubber',
+  'EVA Foam',
   'Mesh/PU',
   'Rubber',
   'Synthetic',
+  'Combed Cotton',
 ];
 
 export interface ShoeSizeConversionEntry {
@@ -153,7 +170,6 @@ export interface ShoeSizeConversionEntry {
 }
 
 export const SHOE_SIZE_CONVERSION_CHART: ShoeSizeConversionEntry[] = [
-  // Men UK06-UK12
   { sizeCode: 'UK06', segment: 'Men', UK: '6', IN: '6', US: '7', EU: '40', CM: '25.0 cm' },
   { sizeCode: 'UK07', segment: 'Men', UK: '7', IN: '7', US: '8', EU: '41', CM: '25.8 cm' },
   { sizeCode: 'UK08', segment: 'Men', UK: '8', IN: '8', US: '9', EU: '42', CM: '26.7 cm' },
@@ -161,7 +177,6 @@ export const SHOE_SIZE_CONVERSION_CHART: ShoeSizeConversionEntry[] = [
   { sizeCode: 'UK10', segment: 'Men', UK: '10', IN: '10', US: '11', EU: '44', CM: '28.3 cm' },
   { sizeCode: 'UK11', segment: 'Men', UK: '11', IN: '11', US: '12', EU: '45', CM: '29.2 cm' },
   { sizeCode: 'UK12', segment: 'Men', UK: '12', IN: '12', US: '13', EU: '46', CM: '30.0 cm' },
-  // Women UK03-UK09
   { sizeCode: 'WMN:UK03', segment: 'Women', UK: '3', IN: '3', US: '5.5', EU: '36', CM: '22.5 cm' },
   { sizeCode: 'WMN:UK04', segment: 'Women', UK: '4', IN: '4', US: '6.5', EU: '37', CM: '23.3 cm' },
   { sizeCode: 'WMN:UK05', segment: 'Women', UK: '5', IN: '5', US: '7.5', EU: '38', CM: '24.1 cm' },
@@ -169,7 +184,6 @@ export const SHOE_SIZE_CONVERSION_CHART: ShoeSizeConversionEntry[] = [
   { sizeCode: 'WMN:UK07', segment: 'Women', UK: '7', IN: '7', US: '9.5', EU: '40', CM: '25.8 cm' },
   { sizeCode: 'WMN:UK08', segment: 'Women', UK: '8', IN: '8', US: '10.5', EU: '41', CM: '26.7 cm' },
   { sizeCode: 'WMN:UK09', segment: 'Women', UK: '9', IN: '9', US: '11.5', EU: '42', CM: '27.5 cm' },
-  // Kids Toddlers C04-C13
   { sizeCode: 'C04', segment: 'Kids Toddler', UK: '4C', IN: '4C', US: '5C', EU: '20', CM: '11.5 cm' },
   { sizeCode: 'C05', segment: 'Kids Toddler', UK: '5C', IN: '5C', US: '6C', EU: '22', CM: '12.5 cm' },
   { sizeCode: 'C06', segment: 'Kids Toddler', UK: '6C', IN: '6C', US: '7C', EU: '23', CM: '13.3 cm' },
@@ -180,7 +194,6 @@ export const SHOE_SIZE_CONVERSION_CHART: ShoeSizeConversionEntry[] = [
   { sizeCode: 'C11', segment: 'Kids Young', UK: '11C', IN: '11C', US: '12C', EU: '29', CM: '17.5 cm' },
   { sizeCode: 'C12', segment: 'Kids Young', UK: '12C', IN: '12C', US: '13C', EU: '30', CM: '18.4 cm' },
   { sizeCode: 'C13', segment: 'Kids Young', UK: '13C', IN: '13C', US: '1Y', EU: '31', CM: '19.2 cm' },
-  // Kids Juniors J01-J05
   { sizeCode: 'J01', segment: 'Kids Junior', UK: '1J', IN: '1J', US: '2Y', EU: '32', CM: '20.0 cm' },
   { sizeCode: 'J02', segment: 'Kids Junior', UK: '2J', IN: '2J', US: '3Y', EU: '34', CM: '20.8 cm' },
   { sizeCode: 'J03', segment: 'Kids Junior', UK: '3J', IN: '3J', US: '4Y', EU: '35', CM: '21.6 cm' },
@@ -225,6 +238,15 @@ export function getShoeSizeConversion(
     CM: '',
     summary: `Size: ${clean}`,
   };
+}
+
+export function normalizeShoeGenderCode(raw: string): GenderCode {
+  const s = String(raw || '').toUpperCase().trim();
+  if (s === 'MEN' || s === 'MENS' || s === "MEN'S" || s === 'MALE') return 'MEN';
+  if (s === 'WMN' || s === 'WOMEN' || s === 'WOMENS' || s === "WOMEN'S" || s === 'FEMALE' || s === 'LADIES') return 'WMN';
+  if (s === 'BOY' || s === 'BOYS' || s === 'KIDS BOY' || s === 'MALE KIDS' || s === 'KID') return 'BOY';
+  if (s === 'GRL' || s === 'GIRL' || s === 'GIRLS' || s === 'KIDS GIRL' || s === 'FEMALE KIDS') return 'GRL';
+  return 'UNI';
 }
 
 function cleanShoeToken(raw: string, fallback = 'GEN'): string {
@@ -333,10 +355,10 @@ export const SHOE_SAMPLE_ROWS: ShoeTemplateRow[] = [
   { skuCode: 'WMN-SNK-WHT-UK06', brandPrefix: '', genderCode: 'WMN', genderLabel: 'Women', category: 'Casual', typeCode: 'SNK', typeLabel: 'Chunky Sneakers', colorCode: 'WHT', colorLabel: 'White', sizeCode: 'UK06', sizeSystem: 'UK', equivalentSizes: 'UK:6 | US:8.5 | EU:39 | 25.0 cm', styleOrClosure: 'Lace-Up', material: 'PU Leather', productName: "Women's White Chunky Sneakers (UK06)", purchasePrice: 890, mrp: 1999, retailSalePrice: 1599, openingStock: 15, gstRate: 12 },
   { skuCode: 'WMN-ETH-GLD-UK07', brandPrefix: '', genderCode: 'WMN', genderLabel: 'Women', category: 'Ethnic', typeCode: 'ETH', typeLabel: 'Kolhapuri Flats', colorCode: 'GLD', colorLabel: 'Gold', sizeCode: 'UK07', sizeSystem: 'UK', equivalentSizes: 'UK:7 | US:9.5 | EU:40 | 25.8 cm', styleOrClosure: 'Toe-Ring Slip-On', material: 'Vegan Leather', productName: "Women's Gold Kolhapuri Flats (UK07)", purchasePrice: 520, mrp: 1199, retailSalePrice: 899, openingStock: 18, gstRate: 5 },
   { skuCode: 'WMN-RUN-GRY-UK05', brandPrefix: '', genderCode: 'WMN', genderLabel: 'Women', category: 'Sports', typeCode: 'RUN', typeLabel: 'Walking Shoes', colorCode: 'GRY', colorLabel: 'Grey', sizeCode: 'UK05', sizeSystem: 'UK', equivalentSizes: 'UK:5 | US:7.5 | EU:38 | 24.1 cm', styleOrClosure: 'Slip-On Sock', material: 'Knit Mesh', productName: "Women's Grey Knit Mesh Walking Shoes (UK05)", purchasePrice: 740, mrp: 1699, retailSalePrice: 1349, openingStock: 16, gstRate: 12 },
-  { skuCode: 'KID-SCH-BLK-C12', brandPrefix: '', genderCode: 'KID', genderLabel: 'Kids', category: 'School', typeCode: 'SCH', typeLabel: 'School Shoes', colorCode: 'BLK', colorLabel: 'Black', sizeCode: 'C12', sizeSystem: 'UK', equivalentSizes: 'UK:12C | US:13C | EU:30 | 18.4 cm', styleOrClosure: 'Velcro Strap', material: 'Synthetic', productName: "Kids' Black Velcro School Shoes (C12)", purchasePrice: 360, mrp: 799, retailSalePrice: 649, openingStock: 30, gstRate: 5 },
-  { skuCode: 'KID-SNK-BLU-C10', brandPrefix: '', genderCode: 'KID', genderLabel: 'Kids', category: 'Casual', typeCode: 'SNK', typeLabel: 'LED Sneakers', colorCode: 'BLU', colorLabel: 'Blue', sizeCode: 'C10', sizeSystem: 'UK', equivalentSizes: 'UK:10C | US:11C | EU:28 | 16.7 cm', styleOrClosure: 'Velcro/Elastic', material: 'Mesh/PU', productName: "Kids' Blue LED Sneakers (C10)", purchasePrice: 440, mrp: 999, retailSalePrice: 799, openingStock: 24, gstRate: 5 },
-  { skuCode: 'KID-SND-RED-C08', brandPrefix: '', genderCode: 'KID', genderLabel: 'Kids', category: 'Everyday', typeCode: 'SND', typeLabel: 'Sports Sandals', colorCode: 'RED', colorLabel: 'Red', sizeCode: 'C08', sizeSystem: 'UK', equivalentSizes: 'UK:8C | US:9C | EU:25 | 15.0 cm', styleOrClosure: 'Velcro Strap', material: 'EVA/Rubber', productName: "Kids' Red Velcro Sports Sandals (C08)", purchasePrice: 280, mrp: 649, retailSalePrice: 499, openingStock: 25, gstRate: 5 },
-  { skuCode: 'KID-FLP-YLW-J02', brandPrefix: '', genderCode: 'KID', genderLabel: 'Kids', category: 'Home/Beach', typeCode: 'FLP', typeLabel: 'Sliders', colorCode: 'YLW', colorLabel: 'Yellow', sizeCode: 'J02', sizeSystem: 'UK', equivalentSizes: 'UK:2J | US:3Y | EU:34 | 20.8 cm', styleOrClosure: 'Slip-On', material: 'Rubber', productName: "Kids' Yellow Rubber Sliders (J02)", purchasePrice: 190, mrp: 449, retailSalePrice: 349, openingStock: 28, gstRate: 5 },
+  { skuCode: 'BOY-SCH-BLK-C12', brandPrefix: '', genderCode: 'BOY', genderLabel: 'Kids Boy', category: 'School', typeCode: 'SCH', typeLabel: 'School Shoes', colorCode: 'BLK', colorLabel: 'Black', sizeCode: 'C12', sizeSystem: 'UK', equivalentSizes: 'UK:12C | US:13C | EU:30 | 18.4 cm', styleOrClosure: 'Velcro Strap', material: 'Synthetic', productName: "Boys' Black Velcro School Shoes (C12)", purchasePrice: 360, mrp: 799, retailSalePrice: 649, openingStock: 30, gstRate: 5 },
+  { skuCode: 'BOY-SNK-BLU-C10', brandPrefix: '', genderCode: 'BOY', genderLabel: 'Kids Boy', category: 'Casual', typeCode: 'SNK', typeLabel: 'LED Sneakers', colorCode: 'BLU', colorLabel: 'Blue', sizeCode: 'C10', sizeSystem: 'UK', equivalentSizes: 'UK:10C | US:11C | EU:28 | 16.7 cm', styleOrClosure: 'Velcro/Elastic', material: 'Mesh/PU', productName: "Boys' Blue LED Sneakers (C10)", purchasePrice: 440, mrp: 999, retailSalePrice: 799, openingStock: 24, gstRate: 5 },
+  { skuCode: 'GRL-FLT-PNK-C10', brandPrefix: '', genderCode: 'GRL', genderLabel: 'Kids Girl', category: 'Casual', typeCode: 'FLT', typeLabel: 'Bellies / Ballerinas', colorCode: 'PNK', colorLabel: 'Pink', sizeCode: 'C10', sizeSystem: 'UK', equivalentSizes: 'UK:10C | US:11C | EU:28 | 16.7 cm', styleOrClosure: 'Slip-On', material: 'Canvas/PU', productName: "Girls' Pink Party Bellies (C10)", purchasePrice: 380, mrp: 899, retailSalePrice: 699, openingStock: 22, gstRate: 5 },
+  { skuCode: 'GRL-FLP-YLW-J02', brandPrefix: '', genderCode: 'GRL', genderLabel: 'Kids Girl', category: 'Home/Beach', typeCode: 'FLP', typeLabel: 'Sliders', colorCode: 'YLW', colorLabel: 'Yellow', sizeCode: 'J02', sizeSystem: 'UK', equivalentSizes: 'UK:2J | US:3Y | EU:34 | 20.8 cm', styleOrClosure: 'Slip-On', material: 'Rubber', productName: "Girls' Yellow Rubber Sliders (J02)", purchasePrice: 190, mrp: 449, retailSalePrice: 349, openingStock: 28, gstRate: 5 },
 ];
 
 export interface ShoeRackChecklistGroup {
@@ -347,17 +369,17 @@ export interface ShoeRackChecklistGroup {
 
 export const SHOE_RACK_CHECKLIST: ShoeRackChecklistGroup[] = [
   { gender: 'Men', section: 'Everyday & Casual', items: 'White/neutral sneakers, slip-on loafers, canvas shoes' },
-  { gender: 'Men', section: 'Work & Formal', items: 'Black/brown Oxford ya Derby shoes, formal loafers' },
-  { gender: 'Men', section: 'Sports & Active', items: 'Running/gym shoes, training shoes' },
+  { gender: 'Men', section: 'Work & Formal', items: 'Black/brown Oxford ya Derby shoes, formal loafers, steel-toe safety shoes' },
+  { gender: 'Men', section: 'Sports & Active', items: 'Running/gym shoes, training shoes, sports socks' },
   { gender: 'Men', section: 'Ethnic & Festive', items: 'Leather mojaris, juttis, Peshawari sandals' },
   { gender: 'Men', section: 'Home & Monsoon', items: 'Daily sliders/flip-flops, waterproof floaters/clogs' },
-  { gender: 'Women', section: 'Everyday & Casual', items: 'Comfortable sneakers, ballet flats, mules' },
+  { gender: 'Women', section: 'Everyday & Casual', items: 'Comfortable sneakers, ballet flats, bellies, mules' },
   { gender: 'Women', section: 'Work & Formal', items: 'Kitten heels, closed-toe pumps, formal loafers' },
   { gender: 'Women', section: 'Party & Occasion', items: 'Block heels, stilettos, embellished wedges' },
   { gender: 'Women', section: 'Ethnic & Festive', items: 'Embroidered juttis, Kolhapuri chappals, metallic sandals' },
-  { gender: 'Women', section: 'Sports & Home', items: 'Walking/running shoes, bathroom/home sliders' },
-  { gender: 'Kids', section: 'School', items: 'Black school shoes, white PT/sports shoes' },
-  { gender: 'Kids', section: 'Play & Outings', items: 'Velcro sneakers, breathable sandals/floaters' },
-  { gender: 'Kids', section: 'Festive', items: 'Soft ethnic juttis ya dressy shoes' },
-  { gender: 'Kids', section: 'Home & Rain', items: 'Non-slip sliders, rain boots/crocs' },
+  { gender: 'Women', section: 'Sports & Home', items: 'Walking/running shoes, bathroom/home sliders, ankle socks' },
+  { gender: 'Kids Boy', section: 'School & Play', items: 'Black Velcro school shoes, white PT shoes, LED/Velcro sneakers, boys sports sandals' },
+  { gender: 'Kids Boy', section: 'Festive & Home', items: 'Boys loafers/mojaris, non-slip sliders, rain boots/crocs, boys school socks' },
+  { gender: 'Kids Girl', section: 'School & Play', items: 'Girls school shoes, white PT shoes, bellies/ballerinas, girls sneakers, sandals' },
+  { gender: 'Kids Girl', section: 'Festive & Home', items: 'Girls party heels/wedges, ethnic juttis, non-slip sliders, rain boots/crocs, girls socks' },
 ];

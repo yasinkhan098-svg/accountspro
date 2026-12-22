@@ -15,6 +15,8 @@ import {
   REGIONAL_SIZE_CONVERSION_CHART,
   SizeSystem,
   buildClothesMeta,
+  getClothesSizesForGender,
+  getClothesVariantsForGender,
   getRegionalSizeConversion,
 } from '@/lib/pos/clothesCatalog';
 import {
@@ -88,14 +90,33 @@ export function ClothesMatrixModal({
     });
   };
 
-  // Generate combinations live
+  const availableVariants = useMemo(() => {
+    const map = new Map<string, (typeof GARMENT_VARIANT_OPTIONS)[number]>();
+    selectedGenders.forEach(g => {
+      getClothesVariantsForGender(g).forEach(v => map.set(v.code, v));
+    });
+    return Array.from(map.values());
+  }, [selectedGenders]);
+
+  const availableSizes = useMemo(() => {
+    const map = new Map<string, (typeof GARMENT_SIZE_OPTIONS)[number]>();
+    selectedGenders.forEach(g => {
+      getClothesSizesForGender(g).forEach(s => map.set(s.code, s));
+    });
+    return Array.from(map.values());
+  }, [selectedGenders]);
+
+  // Generate combinations live (only matching variants & sizes allowed for each gender)
   const generatedRows: GarmentTemplateRow[] = useMemo(() => {
     const out: GarmentTemplateRow[] = [];
     for (const gCode of selectedGenders) {
       for (const vCode of selectedVariants) {
         const vObj = GARMENT_VARIANT_OPTIONS.find(v => v.code === vCode);
+        if (!vObj || !vObj.allowedGenders.includes(gCode)) continue;
         for (const cCode of selectedColors) {
           for (const sCode of selectedSizes) {
+            const sObj = GARMENT_SIZE_OPTIONS.find(s => s.code === sCode);
+            if (!sObj || !sObj.allowedGenders.includes(gCode)) continue;
             const meta = buildClothesMeta({
               brandPrefix,
               genderCode: gCode,
@@ -417,9 +438,9 @@ export function ClothesMatrixModal({
                     })}
                   </div>
 
-                  <div style={{ fontSize: 11, fontWeight: 900, color: '#1e3a5f', margin: '10px 0 6px 0' }}>2. Select Garment Sub-Variant(s):</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {GARMENT_VARIANT_OPTIONS.map(v => {
+                  <div style={{ fontSize: 11, fontWeight: 900, color: '#1e3a5f', margin: '10px 0 6px 0' }}>2. Select Garment Sub-Variant(s) ({availableVariants.length} for selected gender):</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 170, overflowY: 'auto' }}>
+                    {availableVariants.map(v => {
                       const active = selectedVariants.includes(v.code);
                       return (
                         <button
@@ -475,9 +496,9 @@ export function ClothesMatrixModal({
                     })}
                   </div>
 
-                  <div style={{ fontSize: 11, fontWeight: 900, color: '#1e3a5f', margin: '10px 0 6px 0' }}>4. Select Size(s):</div>
+                  <div style={{ fontSize: 11, fontWeight: 900, color: '#1e3a5f', margin: '10px 0 6px 0' }}>4. Select Size(s) ({availableSizes.length}):</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 110, overflowY: 'auto' }}>
-                    {GARMENT_SIZE_OPTIONS.map(s => {
+                    {availableSizes.map(s => {
                       const active = selectedSizes.includes(s.code);
                       return (
                         <button

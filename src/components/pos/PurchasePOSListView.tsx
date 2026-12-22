@@ -19,6 +19,8 @@ import {
   SizeSystem,
   buildClothesMeta,
   formatClothesVariantBadge,
+  getClothesSizesForGender,
+  getClothesVariantsForGender,
   getRegionalSizeConversion,
 } from '@/lib/pos/clothesCatalog';
 import { ClothesBulkItemInput, ClothesMatrixModal } from '@/components/pos/ClothesMatrixModal';
@@ -33,6 +35,8 @@ import {
   ShoesMeta,
   buildShoesMeta,
   formatShoesVariantBadge,
+  getFootwearSizesForGender,
+  getFootwearTypesForGender,
   getShoeSizeConversion,
 } from '@/lib/pos/shoesCatalog';
 import { ShoesBulkItemInput, ShoesMatrixModal } from '@/components/pos/ShoesMatrixModal';
@@ -960,6 +964,11 @@ export default function PurchasePOSListView({
       setUpdateNameWithClothesSpec(false);
     }
   }, [playTouchBeep]);
+
+  const clothesVariantsForGender = useMemo(() => getClothesVariantsForGender(clothesGender), [clothesGender]);
+  const clothesSizesForGender = useMemo(() => getClothesSizesForGender(clothesGender), [clothesGender]);
+  const shoesTypesForGender = useMemo(() => getFootwearTypesForGender(shoesGender), [shoesGender]);
+  const shoesSizesForGender = useMemo(() => getFootwearSizesForGender(shoesGender), [shoesGender]);
 
   const liveClothesMeta = useMemo(() => {
     return buildClothesMeta({
@@ -2422,6 +2431,18 @@ export default function PurchasePOSListView({
                         onClick={() => {
                           playTouchBeep();
                           setClothesGender(g.code);
+                          const validVars = getClothesVariantsForGender(g.code);
+                          if (validVars.length > 0 && !validVars.some(v => v.code === clothesVariantCode)) {
+                            const nextVar = validVars[0];
+                            setClothesVariantCode(nextVar.code);
+                            setClothesFitOrStyle(nextVar.defaultFit);
+                            setClothesMaterial(nextVar.defaultMaterial);
+                          }
+                          const validSizes = getClothesSizesForGender(g.code);
+                          if (validSizes.length > 0 && !validSizes.some(s => s.code === clothesSizeCode)) {
+                            const prefSize = validSizes.find(s => s.code === 'M' || s.code === 'L' || s.code === '06Y') || validSizes[0];
+                            setClothesSizeCode(prefSize.code);
+                          }
                         }}
                         style={{
                           padding: '5px 10px',
@@ -2443,7 +2464,7 @@ export default function PurchasePOSListView({
                 {/* Sub-Variant + Color + Size Selectors */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>2. Sub-Variant:</label>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>2. Sub-Variant ({clothesVariantsForGender.length}):</label>
                     <select
                       value={clothesVariantCode}
                       onChange={e => {
@@ -2457,7 +2478,7 @@ export default function PurchasePOSListView({
                       }}
                       style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
                     >
-                      {GARMENT_VARIANT_OPTIONS.map(v => (
+                      {clothesVariantsForGender.map(v => (
                         <option key={v.code} value={v.code}>{v.code} — {v.label} ({v.category})</option>
                       ))}
                     </select>
@@ -2475,13 +2496,13 @@ export default function PurchasePOSListView({
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>4. Size:</label>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>4. Size ({clothesSizesForGender.length}):</label>
                     <select
                       value={clothesSizeCode}
                       onChange={e => setClothesSizeCode(e.target.value)}
                       style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
                     >
-                      {GARMENT_SIZE_OPTIONS.map(s => (
+                      {clothesSizesForGender.map(s => (
                         <option key={s.code} value={s.code}>{s.code} ({s.label} • {s.group})</option>
                       ))}
                     </select>
@@ -2592,6 +2613,18 @@ export default function PurchasePOSListView({
                         onClick={() => {
                           playTouchBeep();
                           setShoesGender(g.code);
+                          const validTypes = getFootwearTypesForGender(g.code);
+                          if (validTypes.length > 0 && !validTypes.some(t => t.code === shoesTypeCode)) {
+                            const nextType = validTypes[0];
+                            setShoesTypeCode(nextType.code);
+                            setShoesStyleOrClosure(nextType.defaultClosure);
+                            setShoesMaterial(nextType.defaultMaterial);
+                          }
+                          const validSizes = getFootwearSizesForGender(g.code);
+                          if (validSizes.length > 0 && !validSizes.some(s => s.code === shoesSizeCode)) {
+                            const prefSize = validSizes.find(s => s.code === 'UK08' || s.code === 'UK06' || s.code === 'C10') || validSizes[0];
+                            setShoesSizeCode(prefSize.code);
+                          }
                         }}
                         style={{
                           padding: '5px 10px',
@@ -2613,7 +2646,7 @@ export default function PurchasePOSListView({
                 {/* Footwear Type + Color + Size Selectors */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>2. Footwear Type:</label>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>2. Footwear Type ({shoesTypesForGender.length}):</label>
                     <select
                       value={shoesTypeCode}
                       onChange={e => {
@@ -2627,7 +2660,7 @@ export default function PurchasePOSListView({
                       }}
                       style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
                     >
-                      {FOOTWEAR_TYPE_OPTIONS.map(t => (
+                      {shoesTypesForGender.map(t => (
                         <option key={t.code} value={t.code}>{t.code} — {t.label} ({t.category})</option>
                       ))}
                     </select>
@@ -2645,13 +2678,13 @@ export default function PurchasePOSListView({
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>4. Size (UK/Kids):</label>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>4. Size ({shoesSizesForGender.length}):</label>
                     <select
                       value={shoesSizeCode}
                       onChange={e => setShoesSizeCode(e.target.value)}
                       style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
                     >
-                      {FOOTWEAR_SIZE_OPTIONS.map(s => (
+                      {shoesSizesForGender.map(s => (
                         <option key={s.code} value={s.code}>{s.code} — {s.label}</option>
                       ))}
                     </select>

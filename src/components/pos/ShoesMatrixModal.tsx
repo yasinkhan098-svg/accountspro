@@ -15,6 +15,8 @@ import {
   ShoeTemplateRow,
   ShoesMeta,
   buildShoesMeta,
+  getFootwearSizesForGender,
+  getFootwearTypesForGender,
   getShoeSizeConversion,
 } from '@/lib/pos/shoesCatalog';
 import {
@@ -86,13 +88,32 @@ export function ShoesMatrixModal({
     });
   };
 
+  const availableTypes = useMemo(() => {
+    const map = new Map<string, (typeof FOOTWEAR_TYPE_OPTIONS)[number]>();
+    selectedGenders.forEach(g => {
+      getFootwearTypesForGender(g).forEach(t => map.set(t.code, t));
+    });
+    return Array.from(map.values());
+  }, [selectedGenders]);
+
+  const availableSizes = useMemo(() => {
+    const map = new Map<string, (typeof FOOTWEAR_SIZE_OPTIONS)[number]>();
+    selectedGenders.forEach(g => {
+      getFootwearSizesForGender(g).forEach(s => map.set(s.code, s));
+    });
+    return Array.from(map.values());
+  }, [selectedGenders]);
+
   const generatedRows: ShoeTemplateRow[] = useMemo(() => {
     const out: ShoeTemplateRow[] = [];
     for (const gCode of selectedGenders) {
       for (const tCode of selectedTypes) {
         const tObj = FOOTWEAR_TYPE_OPTIONS.find(t => t.code === tCode);
+        if (!tObj || !tObj.allowedGenders.includes(gCode)) continue;
         for (const cCode of selectedColors) {
           for (const sCode of selectedSizes) {
+            const sObj = FOOTWEAR_SIZE_OPTIONS.find(s => s.code === sCode);
+            if (!sObj || !sObj.allowedGenders.includes(gCode)) continue;
             const meta = buildShoesMeta({
               brandPrefix,
               genderCode: gCode,
@@ -413,9 +434,9 @@ export function ShoesMatrixModal({
                     })}
                   </div>
 
-                  <div style={{ fontSize: 11, fontWeight: 900, color: '#4c1d95', margin: '10px 0 6px 0' }}>2. Select Footwear Type(s):</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {FOOTWEAR_TYPE_OPTIONS.map(t => {
+                  <div style={{ fontSize: 11, fontWeight: 900, color: '#4c1d95', margin: '10px 0 6px 0' }}>2. Select Footwear Type(s) ({availableTypes.length} for selected gender):</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 155, overflowY: 'auto' }}>
+                    {availableTypes.map(t => {
                       const active = selectedTypes.includes(t.code);
                       return (
                         <button
@@ -471,9 +492,9 @@ export function ShoesMatrixModal({
                     })}
                   </div>
 
-                  <div style={{ fontSize: 11, fontWeight: 900, color: '#4c1d95', margin: '10px 0 6px 0' }}>4. Select Size(s) — UK / Kids C / J:</div>
+                  <div style={{ fontSize: 11, fontWeight: 900, color: '#4c1d95', margin: '10px 0 6px 0' }}>4. Select Size(s) — UK / Kids C / J ({availableSizes.length}):</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxHeight: 115, overflowY: 'auto' }}>
-                    {FOOTWEAR_SIZE_OPTIONS.map(s => {
+                    {availableSizes.map(s => {
                       const active = selectedSizes.includes(s.code);
                       return (
                         <button
