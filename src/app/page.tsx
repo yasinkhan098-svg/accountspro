@@ -18577,12 +18577,12 @@ const PRINT_PAPER_SIZE_MAP: Record<PrintPaperSizeKey, {
   padSideMm: number;
   scale: number;
 }> = {
-  A4: { label: 'A4 (210 × 297 mm)', cssSize: 'A4 portrait', electronPageSize: 'A4', widthMm: 210, heightMm: 297, padTopMm: 8, padSideMm: 10, scale: 1.0 },
-  A5: { label: 'A5 (148 × 210 mm)', cssSize: 'A5 portrait', electronPageSize: 'A5', widthMm: 148, heightMm: 210, padTopMm: 5, padSideMm: 6, scale: 0.70 },
-  Letter: { label: 'Letter (216 × 279 mm)', cssSize: 'letter portrait', electronPageSize: 'Letter', widthMm: 215.9, heightMm: 279.4, padTopMm: 8, padSideMm: 10, scale: 0.96 },
+  A4: { label: 'A4 (210 × 297 mm)', cssSize: 'A4 portrait', electronPageSize: 'A4', widthMm: 210, heightMm: 297, padTopMm: 9, padSideMm: 10, scale: 1.0 },
+  A5: { label: 'A5 (148 × 210 mm)', cssSize: 'A5 portrait', electronPageSize: 'A5', widthMm: 148, heightMm: 210, padTopMm: 6, padSideMm: 7, scale: 0.70 },
+  Letter: { label: 'Letter (216 × 279 mm)', cssSize: 'letter portrait', electronPageSize: 'Letter', widthMm: 215.9, heightMm: 279.4, padTopMm: 9, padSideMm: 10, scale: 0.96 },
   Legal: { label: 'Legal (216 × 356 mm)', cssSize: 'legal portrait', electronPageSize: 'Legal', widthMm: 215.9, heightMm: 355.6, padTopMm: 9, padSideMm: 10, scale: 1.04 },
-  A3: { label: 'A3 (297 × 420 mm)', cssSize: 'A3 portrait', electronPageSize: 'A3', widthMm: 297, heightMm: 420, padTopMm: 11, padSideMm: 14, scale: 1.38 },
-  HalfA4: { label: 'Half A4 (210 × 148 mm)', cssSize: '210mm 148mm', widthMm: 210, heightMm: 148, padTopMm: 4, padSideMm: 8, scale: 0.68 },
+  A3: { label: 'A3 (297 × 420 mm)', cssSize: 'A3 portrait', electronPageSize: 'A3', widthMm: 297, heightMm: 420, padTopMm: 11, padSideMm: 13, scale: 1.38 },
+  HalfA4: { label: 'Half A4 (210 × 148 mm)', cssSize: '210mm 148mm', widthMm: 210, heightMm: 148, padTopMm: 5, padSideMm: 8, scale: 0.68 },
 };
 
 function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onSelectVoucher, onBack }: {
@@ -18748,6 +18748,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             silent: false,
             printBackground: true,
             duplexMode: 'simplex',
+            margins: { marginType: 'none' },
             ...(activePaper.electronPageSize ? { pageSize: activePaper.electronPageSize } : {}),
           });
         } catch (e) {
@@ -19000,6 +19001,8 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
           key={copyIdx}
           className="invoice-copy india-tally-invoice"
           style={{
+            '--print-pad-top': `${activePaper.padTopMm}mm`,
+            '--print-pad-side': `${activePaper.padSideMm}mm`,
             width: `${activePaper.widthMm}mm`,
             minHeight: `${activePaper.heightMm}mm`,
             margin: '0 auto 24px auto',
@@ -19014,7 +19017,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             display: 'flex',
             flexDirection: 'column',
             boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
-          }}
+          } as React.CSSProperties}
         >
           {/* TOP OUTER TITLE & COPY LABEL (Sits cleanly inside safe page margin, never clipped) */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', marginBottom: spx(3) }}>
@@ -19149,16 +19152,16 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             <table style={{ width: '100%', borderCollapse: 'collapse', flex: 1 }}>
               <thead>
                 <tr>
-                  <th style={{ ...tHead, width: spx(24) }}>Sl<br />No.</th>
+                  <th style={{ ...tHead, width: spx(28) }}>Sl<br />No.</th>
                   <th style={{ ...tHead, textAlign: 'center' }}>Description of Goods</th>
                   <th style={{ ...tHead, width: spx(64) }}>HSN/SAC</th>
-                  <th style={{ ...tHead, width: spx(66) }}>Quantity</th>
+                  <th style={{ ...tHead, width: spx(90), whiteSpace: 'nowrap' }}>Quantity</th>
                   {showInclRate && <th style={{ ...tHead, width: spx(58) }}>Rate (Incl.)</th>}
-                  <th style={{ ...tHead, width: spx(56) }}>Rate</th>
-                  <th style={{ ...tHead, width: spx(32) }}>per</th>
+                  <th style={{ ...tHead, width: spx(60) }}>Rate</th>
+                  <th style={{ ...tHead, width: spx(34) }}>per</th>
                   {showDiscount && <th style={{ ...tHead, width: spx(38) }}>Disc%</th>}
-                  <th style={{ ...tHead, width: spx(84), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>Amount</th>
-                  {showAmtIncl && <th style={{ ...tHead, width: spx(84), borderRight: 'none' }}>Amt (Incl.)</th>}
+                  <th style={{ ...tHead, width: spx(94), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>Amount</th>
+                  {showAmtIncl && <th style={{ ...tHead, width: spx(86), whiteSpace: 'nowrap', borderRight: 'none' }}>Amt (Incl.)</th>}
                 </tr>
               </thead>
               <tbody>
@@ -19171,14 +19174,14 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                       {e.desc2 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc2}</div>}
                       {e.desc3 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc3}</div>}
                     </td>
-                    <td style={{ ...tCell, textAlign: 'left' }}>{e.hsnCode || ''}</td>
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10) }}>{fmt(e.qty)} {e.unit}</td>
-                    {showInclRate && <td style={{ ...tCell, textAlign: 'right' }}>{fmt(e.rateInclTax)}</td>}
-                    <td style={{ ...tCell, textAlign: 'right' }}>{fmt(e.rate)}</td>
-                    <td style={{ ...tCell, textAlign: 'center' }}>{e.unit}</td>
-                    {showDiscount && <td style={{ ...tCell, textAlign: 'right' }}>{e.discountPerc > 0 ? e.discountPerc + '%' : ''}</td>}
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(e.amount)}</td>
-                    {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', borderRight: 'none' }}>{fmt(e.amountInclTax)}</td>}
+                    <td style={{ ...tCell, textAlign: 'left', whiteSpace: 'nowrap' }}>{e.hsnCode || ''}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), whiteSpace: 'nowrap' }}>{fmt(e.qty)} {e.unit}</td>
+                    {showInclRate && <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(e.rateInclTax)}</td>}
+                    <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(e.rate)}</td>
+                    <td style={{ ...tCell, textAlign: 'center', whiteSpace: 'nowrap' }}>{e.unit}</td>
+                    {showDiscount && <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap' }}>{e.discountPerc > 0 ? e.discountPerc + '%' : ''}</td>}
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(e.amount)}</td>
+                    {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap', borderRight: 'none' }}>{fmt(e.amountInclTax)}</td>}
                   </tr>
                 ))}
 
@@ -19247,13 +19250,13 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 <tr style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000' }}>
                   <td style={{ ...tCell, textAlign: 'right', fontWeight: 400 }} colSpan={2}>Total</td>
                   <td style={tCell} />
-                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10) }}>{fmt(totalQtyVal)} {primaryUnitStr}</td>
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), whiteSpace: 'nowrap' }}>{fmt(totalQtyVal)} {primaryUnitStr}</td>
                   {showInclRate && <td style={tCell} />}
                   <td style={tCell} />
                   <td style={tCell} />
                   {showDiscount && <td style={tCell} />}
-                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>₹ {fmt(v.total)}</td>
-                  {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), borderRight: 'none' }}>₹ {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>₹ {fmt(v.total)}</td>
+                  {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), whiteSpace: 'nowrap', borderRight: 'none' }}>₹ {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
                 </tr>
               </tfoot>
             </table>
@@ -19386,13 +19389,8 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             </div>
           </div>
 
-          {/* BOTTOM OUTER FOOTERS */}
-          {compObj?.state && (
-            <div style={{ textAlign: 'center', fontSize: spx(9.2), fontWeight: 400, marginTop: spx(4) }}>
-              SUBJECT TO {compObj.state.toUpperCase()} JURISDICTION
-            </div>
-          )}
-          <div style={{ textAlign: 'center', fontSize: spx(8.5), fontWeight: 400, marginTop: spx(2) }}>
+          {/* BOTTOM OUTER FOOTER */}
+          <div style={{ textAlign: 'center', fontSize: spx(8.5), fontWeight: 400, marginTop: spx(4) }}>
             This is a Computer Generated Invoice
           </div>
         </div>
@@ -20111,8 +20109,8 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
 
   return (
     <>
-      {/* Dynamic Paper Size Override for Print */}
-      <style>{`@media print { @page { size: ${activePaper.cssSize}; margin: 0 !important; } }`}</style>
+      {/* Top-level valid @page rule (no !important, not nested) so Edge/Chrome disables Date/Title/URL headers & footers */}
+      <style>{`@page { size: ${activePaper.cssSize}; margin: 0; }`}</style>
       <div className="print-preview-main" style={{ display: 'flex', height: '100%', overflow: 'hidden', background: '#eef2f6' }}>
         {/* LEFT SIDEBAR: Print Dashboard */}
         <div className="no-print" style={{ width: 280, borderRight: '2px solid #1c5282', display: 'flex', flexDirection: 'column', background: '#fff', boxShadow: '2px 0 8px rgba(0,0,0,0.06)', zIndex: 10 }}>
