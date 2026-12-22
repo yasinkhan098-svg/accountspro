@@ -22,6 +22,20 @@ import {
   getRegionalSizeConversion,
 } from '@/lib/pos/clothesCatalog';
 import { ClothesBulkItemInput, ClothesMatrixModal } from '@/components/pos/ClothesMatrixModal';
+import {
+  FOOTWEAR_CLOSURE_PRESETS,
+  FOOTWEAR_COLOR_OPTIONS,
+  FOOTWEAR_MATERIAL_PRESETS,
+  FOOTWEAR_SIZE_OPTIONS,
+  FOOTWEAR_TYPE_OPTIONS,
+  SHOE_GENDER_OPTIONS,
+  ShoeSizeSystem,
+  ShoesMeta,
+  buildShoesMeta,
+  formatShoesVariantBadge,
+  getShoeSizeConversion,
+} from '@/lib/pos/shoesCatalog';
+import { ShoesBulkItemInput, ShoesMatrixModal } from '@/components/pos/ShoesMatrixModal';
 
 export interface POSPurchaseItem {
   id: number;
@@ -45,6 +59,7 @@ export interface POSPurchaseItem {
   variant?: string;
   variants?: string[];
   clothesMeta?: ClothesMeta;
+  shoesMeta?: ShoesMeta;
   scaleKeyNo?: number;
 }
 
@@ -128,6 +143,16 @@ export default function PurchasePOSListView({
   const [applySkuAsBarcode, setApplySkuAsBarcode] = useState<boolean>(true);
   const [updateNameWithClothesSpec, setUpdateNameWithClothesSpec] = useState<boolean>(false);
   const [showClothesMatrixModal, setShowClothesMatrixModal] = useState<boolean>(false);
+  const [isShoesVariantMode, setIsShoesVariantMode] = useState<boolean>(false);
+  const [shoesBrandPrefix, setShoesBrandPrefix] = useState<string>('');
+  const [shoesGender, setShoesGender] = useState<GenderCode>('MEN');
+  const [shoesTypeCode, setShoesTypeCode] = useState<string>('SNK');
+  const [shoesColorCode, setShoesColorCode] = useState<string>('BLK');
+  const [shoesSizeCode, setShoesSizeCode] = useState<string>('UK08');
+  const [shoesSizeSystem, setShoesSizeSystem] = useState<ShoeSizeSystem>('UK');
+  const [shoesStyleOrClosure, setShoesStyleOrClosure] = useState<string>('Lace-Up');
+  const [shoesMaterial, setShoesMaterial] = useState<string>('Synthetic Leather');
+  const [showShoesMatrixModal, setShowShoesMatrixModal] = useState<boolean>(false);
   const [showExportScaleModal, setShowExportScaleModal] = useState<boolean>(false);
   const [showSendToScaleModal, setShowSendToScaleModal] = useState<boolean>(false);
 
@@ -272,7 +297,7 @@ export default function PurchasePOSListView({
             companyId: companyId,
             companyCode: companyCode,
             barcode: it.barcode || '',
-            sku: it.clothesMeta?.skuCode || it.barcode || '',
+            sku: it.clothesMeta?.skuCode || it.shoesMeta?.skuCode || it.barcode || '',
             mrp: Number(it.mrp) || 0,
             retailSalePrice: Number(it.retailSalePrice) || 0,
             rateInclTax: Number(it.retailSalePrice) || 0,
@@ -288,6 +313,7 @@ export default function PurchasePOSListView({
             variant: it.variant || '',
             variants: it.variants || (it.variant ? [it.variant] : []),
             clothesMeta: it.clothesMeta || undefined,
+            shoesMeta: it.shoesMeta || undefined,
           };
         });
 
@@ -313,7 +339,7 @@ export default function PurchasePOSListView({
               ...si,
               companyId: companyId || si.companyId,
               barcode: found.barcode,
-              sku: found.clothesMeta?.skuCode || found.barcode,
+              sku: found.clothesMeta?.skuCode || found.shoesMeta?.skuCode || found.barcode,
               mrp: found.mrp,
               discountPerc: found.discountPerc,
               discountAmt: found.discountAmt,
@@ -323,11 +349,12 @@ export default function PurchasePOSListView({
               variant: found.variant,
               variants: found.variants,
               clothesMeta: found.clothesMeta || undefined,
+              shoesMeta: found.shoesMeta || undefined,
             };
           }
           return si;
         });
-        // Also include any newly added garment/custom rows so POS Sale finds them immediately
+        // Also include any newly added garment/footwear/custom rows so POS Sale finds them immediately
         const existingIdSet = new Set(updatedStockItems.map((si: any) => Number(si.id)));
         const existingNameSet = new Set(updatedStockItems.map((si: any) => String(si.name || '').trim().toLowerCase()));
         currentItems.forEach(it => {
@@ -339,7 +366,7 @@ export default function PurchasePOSListView({
               companyId: companyId,
               companyCode: companyCode,
               barcode: it.barcode || '',
-              sku: it.clothesMeta?.skuCode || it.barcode || '',
+              sku: it.clothesMeta?.skuCode || it.shoesMeta?.skuCode || it.barcode || '',
               mrp: Number(it.mrp) || 0,
               retailSalePrice: Number(it.retailSalePrice) || 0,
               rateInclTax: Number(it.retailSalePrice) || 0,
@@ -353,6 +380,7 @@ export default function PurchasePOSListView({
               variant: it.variant || '',
               variants: it.variants || (it.variant ? [it.variant] : []),
               clothesMeta: it.clothesMeta || undefined,
+              shoesMeta: it.shoesMeta || undefined,
             });
           }
         });
@@ -499,6 +527,7 @@ export default function PurchasePOSListView({
         variant: saved.variant || (Array.isArray(saved.variants) && saved.variants[0]) || si.variant || (Array.isArray(si.variants) && si.variants[0]) || '',
         variants: saved.variants || (saved.variant ? [saved.variant] : (si.variants || [])),
         clothesMeta: saved.clothesMeta || si.clothesMeta || undefined,
+        shoesMeta: saved.shoesMeta || si.shoesMeta || undefined,
       };
     });
 
@@ -533,6 +562,7 @@ export default function PurchasePOSListView({
           variant: s.variant || (Array.isArray(s.variants) && s.variants[0]) || '',
           variants: s.variants || (s.variant ? [s.variant] : []),
           clothesMeta: s.clothesMeta || undefined,
+          shoesMeta: s.shoesMeta || undefined,
         });
       }
     });
@@ -899,6 +929,7 @@ export default function PurchasePOSListView({
     setVariantInputText(item.variant || item.variants?.[0] || '');
     if (item.clothesMeta) {
       setIsClothesVariantMode(true);
+      setIsShoesVariantMode(false);
       setClothesBrandPrefix(item.clothesMeta.brandPrefix || '');
       setClothesGender(item.clothesMeta.genderCode || 'MEN');
       setClothesVariantCode(item.clothesMeta.variantCode || 'TSH');
@@ -909,8 +940,22 @@ export default function PurchasePOSListView({
       setClothesMaterial(item.clothesMeta.material || 'Cotton');
       setApplySkuAsBarcode(true);
       setUpdateNameWithClothesSpec(false);
+    } else if (item.shoesMeta) {
+      setIsClothesVariantMode(false);
+      setIsShoesVariantMode(true);
+      setShoesBrandPrefix(item.shoesMeta.brandPrefix || '');
+      setShoesGender(item.shoesMeta.genderCode || 'MEN');
+      setShoesTypeCode(item.shoesMeta.typeCode || 'SNK');
+      setShoesColorCode(item.shoesMeta.colorCode || 'BLK');
+      setShoesSizeCode(item.shoesMeta.sizeCode || 'UK08');
+      setShoesSizeSystem(item.shoesMeta.sizeSystem || 'UK');
+      setShoesStyleOrClosure(item.shoesMeta.styleOrClosure || 'Lace-Up');
+      setShoesMaterial(item.shoesMeta.material || 'Synthetic Leather');
+      setApplySkuAsBarcode(true);
+      setUpdateNameWithClothesSpec(false);
     } else {
       setIsClothesVariantMode(false);
+      setIsShoesVariantMode(false);
       setApplySkuAsBarcode(true);
       setUpdateNameWithClothesSpec(false);
     }
@@ -938,6 +983,28 @@ export default function PurchasePOSListView({
     clothesMaterial,
   ]);
 
+  const liveShoesMeta = useMemo(() => {
+    return buildShoesMeta({
+      brandPrefix: shoesBrandPrefix,
+      genderCode: shoesGender,
+      typeCode: shoesTypeCode,
+      colorCode: shoesColorCode,
+      sizeCode: shoesSizeCode,
+      sizeSystem: shoesSizeSystem,
+      styleOrClosure: shoesStyleOrClosure,
+      material: shoesMaterial,
+    });
+  }, [
+    shoesBrandPrefix,
+    shoesGender,
+    shoesTypeCode,
+    shoesColorCode,
+    shoesSizeCode,
+    shoesSizeSystem,
+    shoesStyleOrClosure,
+    shoesMaterial,
+  ]);
+
   const handleSaveVariant = () => {
     if (!variantModalItem) return;
     playTouchBeep(1046, 0.05);
@@ -963,6 +1030,40 @@ export default function PurchasePOSListView({
             variant: badgeLabel,
             variants: ['Clothes', meta.variantLabel, meta.skuCode],
             clothesMeta: meta,
+            shoesMeta: undefined,
+          };
+        });
+        const synced = syncLooseItemsAlphabeticalKeys(updated);
+        persistChanges(synced);
+        return synced;
+      });
+      setVariantModalItem(null);
+      return;
+    }
+
+    if (isShoesVariantMode) {
+      const meta = liveShoesMeta;
+      const badgeLabel = formatShoesVariantBadge(meta);
+      setItems(prev => {
+        const updated = prev.map(it => {
+          if (it.id !== variantModalItem.id) return it;
+          let updatedName = it.name;
+          if (updateNameWithClothesSpec) {
+            const specSuffix = `(${meta.colorLabel} - ${meta.sizeCode})`;
+            if (/^NEW ITEM \d+$/i.test(updatedName.trim())) {
+              updatedName = `${meta.genderLabel} ${meta.colorLabel} ${meta.typeLabel} (${meta.sizeCode})`;
+            } else if (!updatedName.includes(specSuffix)) {
+              updatedName = `${updatedName.trim()} ${specSuffix}`;
+            }
+          }
+          return {
+            ...it,
+            name: updatedName,
+            barcode: applySkuAsBarcode ? meta.skuCode : it.barcode,
+            variant: badgeLabel,
+            variants: ['Shoes', meta.typeLabel, meta.skuCode],
+            shoesMeta: meta,
+            clothesMeta: undefined,
           };
         });
         const synced = syncLooseItemsAlphabeticalKeys(updated);
@@ -982,6 +1083,7 @@ export default function PurchasePOSListView({
             variant: v,
             variants: v ? [v] : [],
             clothesMeta: undefined,
+            shoesMeta: undefined,
           };
         }
         return it;
@@ -1004,6 +1106,7 @@ export default function PurchasePOSListView({
             variant: '',
             variants: [],
             clothesMeta: undefined,
+            shoesMeta: undefined,
             scaleKeyNo: undefined,
           };
         }
@@ -1016,7 +1119,22 @@ export default function PurchasePOSListView({
     setVariantModalItem(null);
   };
 
-  const handleBulkAddClothesItems = useCallback((rows: ClothesBulkItemInput[]): number => {
+  const appendBulkStructuredItems = useCallback((
+    rows: Array<{
+      name: string;
+      barcode: string;
+      purchasePrice: number;
+      mrp: number;
+      retailSalePrice: number;
+      openingStock: number;
+      gstRate: number;
+      unit: string;
+      variant: string;
+      variants: string[];
+      clothesMeta?: ClothesMeta;
+      shoesMeta?: ShoesMeta;
+    }>
+  ): number => {
     let added = 0;
     setItems(prev => {
       const existingBarcodes = new Set(prev.map(i => String(i.barcode || '').trim().toUpperCase()).filter(Boolean));
@@ -1050,11 +1168,12 @@ export default function PurchasePOSListView({
           discountPerc: r.mrp > r.retailSalePrice ? Math.round(((r.mrp - r.retailSalePrice) / r.mrp) * 10000) / 100 : 0,
           discountAmt: r.mrp > r.retailSalePrice ? Math.round((r.mrp - r.retailSalePrice) * 100) / 100 : 0,
           retailSalePrice: Number(r.retailSalePrice) || Number(r.mrp) || 0,
-          unit: 'PCS',
+          unit: r.unit,
           gstRate: Number(r.gstRate) || 5,
-          variant: formatClothesVariantBadge(r.clothesMeta),
-          variants: ['Clothes', r.clothesMeta.variantLabel, r.clothesMeta.skuCode],
+          variant: r.variant,
+          variants: r.variants,
           clothesMeta: r.clothesMeta,
+          shoesMeta: r.shoesMeta,
         });
       });
 
@@ -1065,6 +1184,24 @@ export default function PurchasePOSListView({
     });
     return added;
   }, [persistChanges]);
+
+  const handleBulkAddClothesItems = useCallback((rows: ClothesBulkItemInput[]): number => {
+    return appendBulkStructuredItems(rows.map(r => ({
+      ...r,
+      unit: 'PCS',
+      variant: formatClothesVariantBadge(r.clothesMeta),
+      variants: ['Clothes', r.clothesMeta.variantLabel, r.clothesMeta.skuCode],
+    })));
+  }, [appendBulkStructuredItems]);
+
+  const handleBulkAddShoesItems = useCallback((rows: ShoesBulkItemInput[]): number => {
+    return appendBulkStructuredItems(rows.map(r => ({
+      ...r,
+      unit: 'PAIR',
+      variant: formatShoesVariantBadge(r.shoesMeta),
+      variants: ['Shoes', r.shoesMeta.typeLabel, r.shoesMeta.skuCode],
+    })));
+  }, [appendBulkStructuredItems]);
 
   // Global keyboard shortcuts (Ctrl+S, F3 & Escape)
   useEffect(() => {
@@ -1088,6 +1225,10 @@ export default function PurchasePOSListView({
           e.preventDefault();
           e.stopPropagation();
           setShowClothesMatrixModal(false);
+        } else if (showShoesMatrixModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowShoesMatrixModal(false);
         } else if (variantModalItem) {
           e.preventDefault();
           e.stopPropagation();
@@ -1121,7 +1262,7 @@ export default function PurchasePOSListView({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [items, variantModalItem, printModalItem, showBulkPrintModal, showCompanySwitchModal, showClothesMatrixModal, searchQuery, onBack]);
+  }, [items, variantModalItem, printModalItem, showBulkPrintModal, showCompanySwitchModal, showClothesMatrixModal, showShoesMatrixModal, searchQuery, onBack]);
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -1404,6 +1545,34 @@ export default function PurchasePOSListView({
             }}
           >
             <span style={{ fontSize: 14 }}>👕</span> Clothes Matrix / Excel
+          </button>
+
+          {/* Button 4: Shoes Footwear Matrix & Excel/CSV */}
+          <button
+            type="button"
+            onClick={() => {
+              playTouchBeep();
+              setShowShoesMatrixModal(true);
+            }}
+            className="pos-touch-btn pos-purchase-action-btn"
+            title="Shoes (Footwear) Variant SKU Generator, Size Chart & Excel/CSV Upload"
+            style={{
+              background: 'linear-gradient(135deg, #6d28d9 0%, #5b21b6 100%)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.35)',
+              borderRadius: 6,
+              padding: '8px 14px',
+              fontSize: 12,
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: 38,
+              boxShadow: '0 2px 6px rgba(109, 40, 217, 0.35)',
+            }}
+          >
+            <span style={{ fontSize: 14 }}>👟</span> Shoes Matrix / Excel
           </button>
 
           <input
@@ -1852,6 +2021,8 @@ export default function PurchasePOSListView({
                           setPrintModalItem(item);
                           if (item.clothesMeta) {
                             setPrintLayout('garment_50x38');
+                          } else if (item.shoesMeta) {
+                            setPrintLayout('shoebox_75x50');
                           }
                           setPrintCount(Math.max(1, Math.min(50, Math.round(calculateLiveStock(item)) || 1)));
                         }}
@@ -1876,7 +2047,7 @@ export default function PurchasePOSListView({
 
                     {/* 16. Action: Variant */}
                     <td style={{ padding: '5px 8px', textAlign: 'center' }}>
-                      {item.variant || (item.variants && item.variants.length > 0) || item.clothesMeta ? (
+                      {item.variant || (item.variants && item.variants.length > 0) || item.clothesMeta || item.shoesMeta ? (
                         <button
                           onClick={() => openVariantModal(item)}
                           className="pos-touch-btn"
@@ -1884,9 +2055,11 @@ export default function PurchasePOSListView({
                           style={{
                             background: item.clothesMeta
                               ? 'linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%)'
-                              : 'linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%)',
-                            color: item.clothesMeta ? '#166534' : '#1d4ed8',
-                            border: item.clothesMeta ? '1.5px solid #86efac' : '1.5px solid #93c5fd',
+                              : (item.shoesMeta
+                                ? 'linear-gradient(180deg, #f5f3ff 0%, #ede9fe 100%)'
+                                : 'linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%)'),
+                            color: item.clothesMeta ? '#166534' : (item.shoesMeta ? '#5b21b6' : '#1d4ed8'),
+                            border: item.clothesMeta ? '1.5px solid #86efac' : (item.shoesMeta ? '1.5px solid #c4b5fd' : '1.5px solid #93c5fd'),
                             borderRadius: 6,
                             padding: '5px 8px',
                             fontSize: 11,
@@ -1897,15 +2070,17 @@ export default function PurchasePOSListView({
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: 4,
-                            maxWidth: 135,
+                            maxWidth: 145,
                             boxShadow: '0 1px 3px rgba(37, 99, 235, 0.15)',
                           }}
                         >
-                          <span>{item.clothesMeta ? '👕' : '🏷️'}</span>
+                          <span>{item.clothesMeta ? '👕' : (item.shoesMeta ? '👟' : '🏷️')}</span>
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {item.clothesMeta
                               ? `${item.clothesMeta.genderCode}-${item.clothesMeta.variantCode} ${item.clothesMeta.sizeCode}`
-                              : (item.variant || item.variants?.[0])}
+                              : (item.shoesMeta
+                                ? `${item.shoesMeta.genderCode}-${item.shoesMeta.typeCode} ${item.shoesMeta.sizeCode}`
+                                : (item.variant || item.variants?.[0]))}
                           </span>
                           {item.scaleKeyNo ? (
                             <span
@@ -2017,7 +2192,7 @@ export default function PurchasePOSListView({
               background: '#ffffff',
               borderRadius: 12,
               padding: '18px 22px',
-              width: isClothesVariantMode ? 650 : 480,
+              width: isClothesVariantMode || isShoesVariantMode ? 650 : 480,
               maxWidth: '95vw',
               maxHeight: '92vh',
               overflowY: 'auto',
@@ -2116,11 +2291,12 @@ export default function PurchasePOSListView({
                 onClick={() => {
                   playTouchBeep(1046, 0.05);
                   setIsClothesVariantMode(false);
+                  setIsShoesVariantMode(false);
                   setVariantInputText('Loose');
                 }}
                 className="pos-touch-btn"
                 style={{
-                  background: !isClothesVariantMode && variantInputText.trim().toLowerCase() === 'loose'
+                  background: !isClothesVariantMode && !isShoesVariantMode && variantInputText.trim().toLowerCase() === 'loose'
                     ? 'linear-gradient(135deg, #059669 0%, #047857 100%)'
                     : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                   color: '#ffffff',
@@ -2144,6 +2320,7 @@ export default function PurchasePOSListView({
                 type="button"
                 onClick={() => {
                   playTouchBeep(1046, 0.05);
+                  setIsShoesVariantMode(false);
                   setIsClothesVariantMode(prev => !prev);
                 }}
                 className="pos-touch-btn"
@@ -2166,6 +2343,35 @@ export default function PurchasePOSListView({
                 title="Configure Clothes Gender, Sub-Variant, Color, Size & Garment SKU Barcode"
               >
                 <span>👕 Clothes (Garment & Tag)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTouchBeep(1046, 0.05);
+                  setIsClothesVariantMode(false);
+                  setIsShoesVariantMode(prev => !prev);
+                }}
+                className="pos-touch-btn"
+                style={{
+                  background: isShoesVariantMode
+                    ? 'linear-gradient(135deg, #4c1d95 0%, #3b0764 100%)'
+                    : 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
+                  color: '#ffffff',
+                  border: isShoesVariantMode ? '2px solid #0f172a' : '1.5px solid #5b21b6',
+                  borderRadius: 20,
+                  padding: '6px 14px',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  boxShadow: '0 2px 6px rgba(109, 40, 217, 0.3)',
+                }}
+                title="Configure Shoes Gender, Type, Color, UK/Kids Size & Shoebox SKU Barcode"
+              >
+                <span>👟 Shoes (Footwear & Box Tag)</span>
               </button>
             </div>
 
@@ -2339,6 +2545,177 @@ export default function PurchasePOSListView({
               </div>
             )}
 
+            {isShoesVariantMode && (
+              <div style={{ background: '#faf5ff', border: '1.5px solid #c4b5fd', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 900, color: '#4c1d95' }}>👟 Shoes (Footwear) Sub-Variant &amp; Box SKU Setup</span>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#5b21b6', background: '#ede9fe', padding: '2px 8px', borderRadius: 12 }}>
+                    SKU: {liveShoesMeta.skuCode}
+                  </span>
+                </div>
+
+                {/* Brand Prefix & Size Standard */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>Brand Prefix (Optional)</label>
+                    <input
+                      type="text"
+                      value={shoesBrandPrefix}
+                      onChange={e => setShoesBrandPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+                      placeholder="e.g. BATA, LX (or leave empty)"
+                      style={{ width: '100%', padding: '5px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 700 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>Size Standard (UK / US / EU / CM)</label>
+                    <select
+                      value={shoesSizeSystem}
+                      onChange={e => setShoesSizeSystem(e.target.value as ShoeSizeSystem)}
+                      style={{ width: '100%', padding: '5px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 12, fontWeight: 700, background: '#ffffff' }}
+                    >
+                      <option value="UK">UK / India Standard</option>
+                      <option value="US">US Sizing</option>
+                      <option value="EU">EU Sizing</option>
+                      <option value="CM">Foot Length (CM)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Gender Pills */}
+                <div>
+                  <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 4 }}>1. Gender Code:</label>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {SHOE_GENDER_OPTIONS.map(g => (
+                      <button
+                        key={g.code}
+                        type="button"
+                        onClick={() => {
+                          playTouchBeep();
+                          setShoesGender(g.code);
+                        }}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 16,
+                          border: shoesGender === g.code ? '1.5px solid #6d28d9' : '1px solid #cbd5e1',
+                          background: shoesGender === g.code ? '#6d28d9' : '#ffffff',
+                          color: shoesGender === g.code ? '#ffffff' : '#334155',
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {g.icon} {g.code} • {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Footwear Type + Color + Size Selectors */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>2. Footwear Type:</label>
+                    <select
+                      value={shoesTypeCode}
+                      onChange={e => {
+                        const code = e.target.value;
+                        setShoesTypeCode(code);
+                        const found = FOOTWEAR_TYPE_OPTIONS.find(t => t.code === code);
+                        if (found) {
+                          setShoesStyleOrClosure(found.defaultClosure);
+                          setShoesMaterial(found.defaultMaterial);
+                        }
+                      }}
+                      style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
+                    >
+                      {FOOTWEAR_TYPE_OPTIONS.map(t => (
+                        <option key={t.code} value={t.code}>{t.code} — {t.label} ({t.category})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>3. Color:</label>
+                    <select
+                      value={shoesColorCode}
+                      onChange={e => setShoesColorCode(e.target.value)}
+                      style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
+                    >
+                      {FOOTWEAR_COLOR_OPTIONS.map(c => (
+                        <option key={c.code} value={c.code}>{c.code} — {c.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>4. Size (UK/Kids):</label>
+                    <select
+                      value={shoesSizeCode}
+                      onChange={e => setShoesSizeCode(e.target.value)}
+                      style={{ width: '100%', padding: '6px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5, fontWeight: 700, background: '#ffffff' }}
+                    >
+                      {FOOTWEAR_SIZE_OPTIONS.map(s => (
+                        <option key={s.code} value={s.code}>{s.code} — {s.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Live Shoe Size Chart Strip */}
+                <div style={{ fontSize: 10.5, color: '#5b21b6', fontWeight: 700, background: '#ede9fe', padding: '4px 8px', borderRadius: 5 }}>
+                  📏 Size Equivalent: {getShoeSizeConversion(shoesGender, shoesSizeCode).summary}
+                </div>
+
+                {/* Style/Closure & Material */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>Style / Closure</label>
+                    <input
+                      list="variant-shoes-closure-presets"
+                      value={shoesStyleOrClosure}
+                      onChange={e => setShoesStyleOrClosure(e.target.value)}
+                      style={{ width: '100%', padding: '5px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5 }}
+                    />
+                    <datalist id="variant-shoes-closure-presets">
+                      {FOOTWEAR_CLOSURE_PRESETS.map(f => <option key={f} value={f} />)}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 10.5, fontWeight: 800, color: '#475569', marginBottom: 3 }}>Material</label>
+                    <input
+                      list="variant-shoes-mat-presets"
+                      value={shoesMaterial}
+                      onChange={e => setShoesMaterial(e.target.value)}
+                      style={{ width: '100%', padding: '5px 8px', borderRadius: 5, border: '1px solid #cbd5e1', fontSize: 11.5 }}
+                    />
+                    <datalist id="variant-shoes-mat-presets">
+                      {FOOTWEAR_MATERIAL_PRESETS.map(m => <option key={m} value={m} />)}
+                    </datalist>
+                  </div>
+                </div>
+
+                {/* Mini Shoebox Barcode Preview */}
+                <div style={{ background: '#ffffff', border: '1px dashed #a78bfa', borderRadius: 6, padding: 8, textAlign: 'center' }}>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: '#334155', marginBottom: 3 }}>
+                    {liveShoesMeta.genderCode} • {liveShoesMeta.typeLabel.toUpperCase()} | SIZE: <b>{liveShoesMeta.sizeCode}</b> | COLOR: <b>{liveShoesMeta.colorLabel}</b> | Net Qty: 1 Pair
+                  </div>
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: generateBarcodeSvg(liveShoesMeta.skuCode, { height: 26, moduleWidth: 1.05, maxWidth: 220, showText: true, fontSize: 9 })
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5, fontWeight: 700, color: '#1e293b' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={applySkuAsBarcode} onChange={e => setApplySkuAsBarcode(e.target.checked)} />
+                    <span>Apply generated SKU (<b>{liveShoesMeta.skuCode}</b>) as this item&apos;s Barcode</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={updateNameWithClothesSpec} onChange={e => setUpdateNameWithClothesSpec(e.target.checked)} />
+                    <span>Auto-include Color &amp; Size in Product Name</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
             {/* Existing Variants Dropdown & Touch Quick-Pick Chips */}
             {existingVariants.length > 0 && (
               <div>
@@ -2483,16 +2860,23 @@ export default function PurchasePOSListView({
             {/* Sticker Preview Box */}
             <div style={{ border: '1px dashed #cbd5e1', borderRadius: 6, padding: '10px 14px', background: '#f8fafc', marginBottom: 14, textAlign: 'center' }}>
               <div style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#475569' }}>
-                {printModalItem.clothesMeta?.brandPrefix ? `${printModalItem.clothesMeta.brandPrefix} | ${company?.name || 'STORE'}` : (company?.name || 'STORE')}
-                {printModalItem.clothesMeta ? ` • ${printModalItem.clothesMeta.genderCode} ${printModalItem.clothesMeta.category.toUpperCase()}` : ''}
+                {(() => {
+                  const rm = printModalItem.clothesMeta || printModalItem.shoesMeta;
+                  const brandTitle = rm?.brandPrefix ? `${rm.brandPrefix} | ${company?.name || 'STORE'}` : (company?.name || 'STORE');
+                  const catSuffix = rm ? ` • ${rm.genderCode} ${rm.category.toUpperCase()}` : '';
+                  return `${brandTitle}${catSuffix}`;
+                })()}
               </div>
               <div style={{ fontSize: 12, fontWeight: 900, color: '#0f172a', margin: '2px 0 4px 0' }}>{printModalItem.name}</div>
-              {printModalItem.clothesMeta && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 800, color: '#1e293b', background: '#e2e8f0', padding: '2px 8px', borderRadius: 4, marginBottom: 4 }}>
-                  <span>SIZE: {printModalItem.clothesMeta.sizeCode}</span>
-                  <span>COLOR: {printModalItem.clothesMeta.colorLabel}</span>
-                </div>
-              )}
+              {(printModalItem.clothesMeta || printModalItem.shoesMeta) && (() => {
+                const rm = (printModalItem.clothesMeta || printModalItem.shoesMeta)!;
+                return (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontWeight: 800, color: '#1e293b', background: '#e2e8f0', padding: '2px 8px', borderRadius: 4, marginBottom: 4 }}>
+                    <span>SIZE: {rm.sizeCode}</span>
+                    <span>COLOR: {rm.colorLabel}</span>
+                  </div>
+                );
+              })()}
               <div
                 style={{ height: 42, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '4px 0' }}
                 dangerouslySetInnerHTML={{
@@ -2506,7 +2890,9 @@ export default function PurchasePOSListView({
               <div style={{ fontSize: 9, color: '#64748b', marginTop: 2 }}>
                 {printModalItem.clothesMeta
                   ? [printModalItem.clothesMeta.fitOrStyle, printModalItem.clothesMeta.material, 'Incl. all taxes'].filter(Boolean).join(' • ')
-                  : (printModalItem.expiryDate ? `EXP: ${printModalItem.expiryDate}` : 'Incl. of all taxes')}
+                  : (printModalItem.shoesMeta
+                    ? [printModalItem.shoesMeta.styleOrClosure, printModalItem.shoesMeta.material, 'Net Qty: 1 Pair'].filter(Boolean).join(' • ')
+                    : (printModalItem.expiryDate ? `EXP: ${printModalItem.expiryDate}` : 'Incl. of all taxes'))}
               </div>
             </div>
 
@@ -2559,6 +2945,7 @@ export default function PurchasePOSListView({
                   <option value="roll_38x25">🏷️ Thermal Barcode Roll Printer (38mm × 25mm / 1.5&quot; × 1&quot; Single Sticker Roll)</option>
                   <option value="garment_50x38">👕 Garment Tag Sticker Roll (50mm × 38mm / 2&quot; × 1.5&quot; Size &amp; Color Label)</option>
                   <option value="garment_hangtag_40x60">🔖 Garment Vertical Hang-Tag (40mm × 60mm Boutique Price Tag)</option>
+                  <option value="shoebox_75x50">👟 Shoebox Sticker Roll (75mm × 50mm / 3&quot; × 2&quot; Footwear Box Tag)</option>
                 </select>
                 <div style={{ fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: 600 }}>
                   {printLayout === 'a4_40_up' && `💡 A4 sheet par 40 stickers aate hain. Aapke ${printCount} stickers 1 hi A4 page par fit honge.`}
@@ -2567,6 +2954,7 @@ export default function PurchasePOSListView({
                   {printLayout === 'roll_38x25' && `💡 Barcode roll printer par exact 38mm × 25mm sticker feed hoga (No blank margins).`}
                   {printLayout === 'garment_50x38' && `👕 Clothes Garment Sticker (50mm × 38mm) Size, Color, Fit/Material aur SKU ke saath print hoga.`}
                   {printLayout === 'garment_hangtag_40x60' && `🔖 Clothes Vertical Hang-Tag (40mm × 60mm) top punch hole aur full apparel detail ke saath print hoga.`}
+                  {printLayout === 'shoebox_75x50' && `👟 Footwear Shoebox Sticker (75mm × 50mm) Size UK/EU/CM, Color, Closure, Material & Net Qty: 1 Pair ke saath print hoga.`}
                 </div>
               </div>
             </div>
@@ -2590,6 +2978,7 @@ export default function PurchasePOSListView({
                     expiryDate: printModalItem.expiryDate,
                     currencySymbol,
                     clothesMeta: printModalItem.clothesMeta,
+                    shoesMeta: printModalItem.shoesMeta,
                     count: printCount,
                   }], printLayout);
                   setPrintModalItem(null);
@@ -2628,6 +3017,7 @@ export default function PurchasePOSListView({
                 <option value="roll_38x25">🏷️ Thermal Barcode Roll Printer (38mm × 25mm / 1.5&quot; × 1&quot; Single Sticker Roll)</option>
                 <option value="garment_50x38">👕 Garment Tag Sticker Roll (50mm × 38mm / 2&quot; × 1.5&quot; Size &amp; Color Label)</option>
                 <option value="garment_hangtag_40x60">🔖 Garment Vertical Hang-Tag (40mm × 60mm Boutique Price Tag)</option>
+                <option value="shoebox_75x50">👟 Shoebox Sticker Roll (75mm × 50mm / 3&quot; × 2&quot; Footwear Box Tag)</option>
               </select>
               <div style={{ fontSize: 11, color: '#6b21a8', marginTop: 4, fontWeight: 600 }}>
                 {bulkPrintLayout === 'a4_40_up' && `💡 A4 sheet par 40 stickers aate hain. ${items.length} products ke liye ~${Math.ceil(items.length / 40)} sheet(s) use hongi.`}
@@ -2636,6 +3026,7 @@ export default function PurchasePOSListView({
                 {bulkPrintLayout === 'roll_38x25' && `💡 Dedicated barcode printer par continuous 38mm × 25mm roll stickers print honge.`}
                 {bulkPrintLayout === 'garment_50x38' && `👕 Clothes Garment Sticker (50mm × 38mm) Size, Color, Fit/Material aur SKU ke saath print honge.`}
                 {bulkPrintLayout === 'garment_hangtag_40x60' && `🔖 Clothes Vertical Hang-Tag (40mm × 60mm) boutique format me print honge.`}
+                {bulkPrintLayout === 'shoebox_75x50' && `👟 Footwear Shoebox Sticker (75mm × 50mm) format me print honge.`}
               </div>
             </div>
 
@@ -2658,6 +3049,7 @@ export default function PurchasePOSListView({
                     expiryDate: it.expiryDate,
                     currencySymbol,
                     clothesMeta: it.clothesMeta,
+                    shoesMeta: it.shoesMeta,
                     count: 1,
                   }));
                   printBarcodeLabels(bulkData, bulkPrintLayout);
@@ -2883,6 +3275,17 @@ export default function PurchasePOSListView({
           existingBarcodes={items.map(i => i.barcode).filter(Boolean)}
           onClose={() => setShowClothesMatrixModal(false)}
           onAddItemsToPosList={handleBulkAddClothesItems}
+        />
+      )}
+
+      {/* Footwear SKU Matrix Builder, Excel/CSV Templates & Bulk Upload Modal */}
+      {showShoesMatrixModal && (
+        <ShoesMatrixModal
+          companyName={company?.name || 'STORE'}
+          currencySymbol={currencySymbol}
+          existingBarcodes={items.map(i => i.barcode).filter(Boolean)}
+          onClose={() => setShowShoesMatrixModal(false)}
+          onAddItemsToPosList={handleBulkAddShoesItems}
         />
       )}
 

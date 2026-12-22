@@ -3,6 +3,7 @@
  * 100% Offline, Zero External Dependencies, Works natively in Browser & Desktop
  */
 import type { ClothesMeta } from './clothesCatalog';
+import type { ShoesMeta } from './shoesCatalog';
 
 // Code128 Auto/B pattern table (107 patterns)
 // Each number represents widths of 3 bars and 3 spaces (sum of digits = 11, except stop pattern)
@@ -172,6 +173,7 @@ export interface BarcodeLabelData {
   count?: number;
   currencySymbol?: string;
   clothesMeta?: ClothesMeta;
+  shoesMeta?: ShoesMeta;
 }
 
 export type BarcodePrintLayout =
@@ -181,6 +183,7 @@ export type BarcodePrintLayout =
   | 'roll_38x25'           // Barcode Thermal Roll: 38mm × 25mm (1.5" × 1" Single continuous sticker)
   | 'garment_50x38'        // Garment Thermal Roll: 50mm × 38mm (2" × 1.5" Apparel sticker)
   | 'garment_hangtag_40x60'// Vertical Garment Hang-Tag: 40mm × 60mm
+  | 'shoebox_75x50'        // Footwear Shoebox Thermal Roll: 75mm × 50mm (3" × 2")
   | 'a4_sheet';            // Backward-compatible alias for a4_40_up
 
 /**
@@ -213,7 +216,13 @@ export function printBarcodeLabels(
 
   const isGarmentRoll50x38 = layout === 'garment_50x38';
   const isGarmentHangTag = layout === 'garment_hangtag_40x60';
-  const isRoll = layout === 'roll_50x25' || layout === 'roll_38x25' || isGarmentRoll50x38 || isGarmentHangTag;
+  const isShoebox75x50 = layout === 'shoebox_75x50';
+  const isRoll =
+    layout === 'roll_50x25' ||
+    layout === 'roll_38x25' ||
+    isGarmentRoll50x38 ||
+    isGarmentHangTag ||
+    isShoebox75x50;
   const isA4_40 = layout === 'a4_40_up';
   const isA4_24 = layout === 'a4_24_up';
   const isRoll38 = layout === 'roll_38x25';
@@ -226,7 +235,42 @@ export function printBarcodeLabels(
   let barcodeWidthMod = 1.05;
   let barcodeMaxWidthPx = 175;
 
-  if (isGarmentHangTag) {
+  if (isShoebox75x50) {
+    // 75mm × 50mm Footwear Shoebox Thermal Sticker
+    pageCss = `
+      @page {
+        size: 75mm 50mm;
+        margin: 0mm !important;
+      }
+    `;
+    containerCss = `
+      display: block;
+      width: 75mm;
+      margin: 0 auto;
+      padding: 0;
+    `;
+    labelCss = `
+      width: 75mm;
+      height: 50mm;
+      max-height: 50mm;
+      padding: 2mm 2.5mm;
+      border: none;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      page-break-after: always;
+      break-after: page;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      background: #ffffff;
+      box-sizing: border-box;
+    `;
+    barcodeHeight = 36;
+    barcodeWidthMod = 1.25;
+    barcodeMaxWidthPx = 260;
+  } else if (isGarmentHangTag) {
     // 40mm × 60mm Vertical Apparel Hang-Tag
     pageCss = `
       @page {
@@ -516,7 +560,7 @@ export function printBarcodeLabels(
       display: flex;
       justify-content: space-between;
       width: 100%;
-      font-size: ${isRoll38 ? '6pt' : (isA4_24 || isGarmentRoll50x38 || isGarmentHangTag ? '7.5pt' : '6.5pt')};
+      font-size: ${isRoll38 ? '6pt' : (isShoebox75x50 ? '8.5pt' : (isA4_24 || isGarmentRoll50x38 || isGarmentHangTag ? '7.5pt' : '6.5pt'))};
       font-weight: bold;
       line-height: 1.1;
       border-top: 0.5px solid #000000;
@@ -526,7 +570,7 @@ export function printBarcodeLabels(
       color: #333333;
     }
     .retail-highlight {
-      font-size: ${isRoll38 ? '6.5pt' : (isA4_24 || isGarmentRoll50x38 || isGarmentHangTag ? '8.5pt' : '7.5pt')};
+      font-size: ${isRoll38 ? '6.5pt' : (isShoebox75x50 ? '9.5pt' : (isA4_24 || isGarmentRoll50x38 || isGarmentHangTag ? '8.5pt' : '7.5pt'))};
       font-weight: 900;
       color: #000000;
     }
@@ -534,12 +578,12 @@ export function printBarcodeLabels(
       display: flex;
       justify-content: space-between;
       width: 100%;
-      font-size: ${isRoll38 ? '5pt' : '5.5pt'};
+      font-size: ${isRoll38 ? '5pt' : (isShoebox75x50 ? '6.5pt' : '5.5pt')};
       color: #333333;
       line-height: 1;
       font-weight: 600;
     }
-    /* Garment Tag Specific Styles */
+    /* Garment & Footwear Tag Specific Styles */
     .hangtag-hole {
       width: 3.2mm;
       height: 3.2mm;
@@ -557,7 +601,7 @@ export function printBarcodeLabels(
       padding-bottom: 0.4mm;
     }
     .garment-dept-pill {
-      font-size: ${isRoll38 ? '5pt' : '5.5pt'};
+      font-size: ${isRoll38 ? '5pt' : (isShoebox75x50 ? '6.5pt' : '5.5pt')};
       font-weight: 900;
       background: #000000;
       color: #ffffff;
@@ -576,19 +620,19 @@ export function printBarcodeLabels(
     .garment-size-box {
       border: 0.75pt solid #000000;
       padding: 0.2mm 1.2mm;
-      font-size: ${isRoll38 ? '5.8pt' : (isGarmentRoll50x38 || isGarmentHangTag || isA4_24 ? '7pt' : '6pt')};
+      font-size: ${isRoll38 ? '5.8pt' : (isShoebox75x50 ? '8pt' : (isGarmentRoll50x38 || isGarmentHangTag || isA4_24 ? '7pt' : '6pt'))};
       font-weight: 900;
       white-space: nowrap;
     }
     .garment-color-box {
-      font-size: ${isRoll38 ? '5.5pt' : (isGarmentRoll50x38 || isGarmentHangTag || isA4_24 ? '6.5pt' : '5.8pt')};
+      font-size: ${isRoll38 ? '5.5pt' : (isShoebox75x50 ? '7.5pt' : (isGarmentRoll50x38 || isGarmentHangTag || isA4_24 ? '6.5pt' : '5.8pt'))};
       font-weight: 800;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .garment-fabric-line {
-      font-size: ${isRoll38 ? '5pt' : '5.8pt'};
+      font-size: ${isRoll38 ? '5pt' : (isShoebox75x50 ? '6.8pt' : '5.8pt')};
       font-weight: 700;
       color: #1e293b;
       white-space: nowrap;
@@ -605,38 +649,48 @@ export function printBarcodeLabels(
       .map(item => {
         const curr = escHtml(item.currencySymbol || '₹');
         const cm = item.clothesMeta;
-        const compactBarcodeH = cm
-          ? (isGarmentHangTag ? 28 : isGarmentRoll50x38 ? 24 : isA4_24 ? 24 : isRoll38 ? 16 : 19)
+        const sm = item.shoesMeta;
+        const isStructuredRetail = Boolean(cm || sm);
+        const compactBarcodeH = isStructuredRetail
+          ? (isShoebox75x50 ? 32 : isGarmentHangTag ? 28 : isGarmentRoll50x38 ? 24 : isA4_24 ? 24 : isRoll38 ? 16 : 19)
           : barcodeHeight;
         const svg = generateBarcodeSvg(item.barcode, {
           height: compactBarcodeH,
           moduleWidth: barcodeWidthMod,
           maxWidth: barcodeMaxWidthPx,
           showText: true,
-          fontSize: isRoll38 ? 7.5 : (isA4_24 || isGarmentRoll50x38 || isGarmentHangTag ? 8.5 : 8),
+          fontSize: isRoll38 ? 7.5 : (isShoebox75x50 ? 9.5 : (isA4_24 || isGarmentRoll50x38 || isGarmentHangTag ? 8.5 : 8)),
           color: '#000000',
         });
         const hasDiscount = Number(item.mrp || 0) > Number(item.retailPrice || 0);
 
-        if (cm) {
-          const deptLabel = `${cm.genderCode} • ${(cm.category || cm.variantLabel).toUpperCase()}`;
-          const fitMatText = [cm.fitOrStyle, cm.material].filter(Boolean).join(' • ');
-          const sizeDisplay = cm.sizeSystem && cm.sizeSystem !== 'IN'
-            ? `${cm.sizeCode} (${cm.sizeSystem})`
-            : cm.sizeCode;
-          const showFabricLine = isGarmentHangTag || isGarmentRoll50x38 || isA4_24;
+        if (cm || sm) {
+          const metaSource = cm || sm!;
+          const deptCategory = cm ? (cm.category || cm.variantLabel) : (sm!.category || sm!.typeLabel);
+          const deptLabel = `${metaSource.genderCode} • ${deptCategory.toUpperCase()}`;
+          const specDetailLine = cm
+            ? [cm.fitOrStyle, cm.material].filter(Boolean).join(' • ')
+            : [sm!.styleOrClosure, sm!.material].filter(Boolean).join(' • ');
+          const defaultSys = cm ? 'IN' : 'UK';
+          const sizeDisplay = metaSource.sizeSystem && metaSource.sizeSystem !== defaultSys
+            ? `${metaSource.sizeCode} (${metaSource.sizeSystem})`
+            : metaSource.sizeCode;
+          const showDetailLine = isShoebox75x50 || isGarmentHangTag || isGarmentRoll50x38 || isA4_24;
+          const footerLeft = sm
+            ? (showDetailLine ? `1 Pair • ${sm.equivalentSizes ? sm.equivalentSizes.split('|').slice(0, 2).join('|').trim() : 'Incl. all taxes'}` : 'Net Qty: 1 Pair')
+            : (showDetailLine && metaSource.equivalentSizes ? metaSource.equivalentSizes.split('|').slice(0, 2).join('|').trim() : 'Incl. of all taxes');
           return `
       <div class="barcode-label">
         ${isGarmentHangTag ? '<div class="hangtag-hole"></div>' : ''}
         <div class="garment-header-row">
-          <span class="company-title" style="text-align:left;max-width:65%;">${escHtml(cm.brandPrefix ? `${cm.brandPrefix} | ${item.companyName || 'STORE'}` : (item.companyName || 'STORE'))}</span>
+          <span class="company-title" style="text-align:left;max-width:65%;">${escHtml(metaSource.brandPrefix ? `${metaSource.brandPrefix} | ${item.companyName || 'STORE'}` : (item.companyName || 'STORE'))}</span>
           <span class="garment-dept-pill">${escHtml(deptLabel)}</span>
         </div>
         <div class="product-title">${escHtml(item.productName)}</div>
-        ${showFabricLine && fitMatText ? `<div class="garment-fabric-line">${escHtml(fitMatText)}</div>` : ''}
+        ${showDetailLine && specDetailLine ? `<div class="garment-fabric-line">${escHtml(specDetailLine)}</div>` : ''}
         <div class="garment-spec-strip">
           <span class="garment-size-box">SIZE: ${escHtml(sizeDisplay)}</span>
-          <span class="garment-color-box">COLOR: ${escHtml(cm.colorLabel)}</span>
+          <span class="garment-color-box">COLOR: ${escHtml(metaSource.colorLabel)}</span>
         </div>
         <div class="barcode-img">${svg}</div>
         <div class="price-row">
@@ -644,7 +698,7 @@ export function printBarcodeLabels(
           <span class="retail-highlight">OUR: ${curr}${Number(item.retailPrice || 0).toFixed(2)}</span>
         </div>
         <div class="meta-row">
-          <span>${escHtml(showFabricLine && cm.equivalentSizes ? cm.equivalentSizes.split('|').slice(0, 2).join('|').trim() : 'Incl. of all taxes')}</span>
+          <span>${escHtml(footerLeft)}</span>
           <span>${hasDiscount ? `SAVE ${curr}${(Number(item.mrp || 0) - Number(item.retailPrice || 0)).toFixed(0)}` : ''}</span>
         </div>
       </div>

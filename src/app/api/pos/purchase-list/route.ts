@@ -40,11 +40,15 @@ async function ensureDatabaseTable() {
         "gstRate"         REAL DEFAULT 18,
         "variants"        TEXT DEFAULT '[]',
         "clothesMeta"     TEXT DEFAULT '',
+        "shoesMeta"       TEXT DEFAULT '',
         "updatedAt"       DATETIME DEFAULT CURRENT_TIMESTAMP
       )
     `);
     try {
       await prisma.$executeRawUnsafe(`ALTER TABLE "POSPurchaseItem" ADD COLUMN "clothesMeta" TEXT DEFAULT ''`);
+    } catch (_) { }
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "POSPurchaseItem" ADD COLUMN "shoesMeta" TEXT DEFAULT ''`);
     } catch (_) { }
     await prisma.$executeRawUnsafe(`
       CREATE INDEX IF NOT EXISTS "idx_pos_purchase_code" ON "POSPurchaseItem" ("companyCode")
@@ -92,6 +96,10 @@ export async function GET(req: Request) {
           try {
             if (r.clothesMeta) parsedClothesMeta = JSON.parse(r.clothesMeta);
           } catch (_) { }
+          let parsedShoesMeta: any = undefined;
+          try {
+            if (r.shoesMeta) parsedShoesMeta = JSON.parse(r.shoesMeta);
+          } catch (_) { }
           return {
             id: r.stockItemId || r.id,
             sNo: r.sNo,
@@ -110,6 +118,7 @@ export async function GET(req: Request) {
             gstRate: Number(r.gstRate) || 18,
             variants: parsedVars,
             clothesMeta: parsedClothesMeta,
+            shoesMeta: parsedShoesMeta,
           };
         });
       }
@@ -163,7 +172,7 @@ export async function POST(req: Request) {
                 return {
                   ...si,
                   barcode: found.barcode,
-                  sku: found.clothesMeta?.skuCode || found.barcode || si.sku,
+                  sku: found.clothesMeta?.skuCode || found.shoesMeta?.skuCode || found.barcode || si.sku,
                   mrp: found.mrp,
                   discountPerc: found.discountPerc,
                   discountAmt: found.discountAmt,
@@ -173,6 +182,7 @@ export async function POST(req: Request) {
                   variant: found.variant ?? si.variant,
                   variants: found.variants ?? si.variants,
                   clothesMeta: found.clothesMeta ?? si.clothesMeta,
+                  shoesMeta: found.shoesMeta ?? si.shoesMeta,
                 };
               }
               return si;
@@ -212,6 +222,7 @@ export async function POST(req: Request) {
         const gstRate = Number(item.gstRate) || 18;
         const variantsJson = JSON.stringify(item.variants || []);
         const clothesMetaJson = item.clothesMeta ? JSON.stringify(item.clothesMeta) : '';
+        const shoesMetaJson = item.shoesMeta ? JSON.stringify(item.shoesMeta) : '';
         const stockItemId = Number(item.id) || 0;
 
         await prisma.$executeRawUnsafe(
@@ -219,12 +230,12 @@ export async function POST(req: Request) {
             "companyCode", "companyId", "stockItemId", "sNo", "name",
             "purchasePrice", "newPurchasePrice", "expiryDate", "cessPerc", "openingStock",
             "barcode", "mrp", "discountPerc", "discountAmt", "retailSalePrice",
-            "unit", "gstRate", "variants", "clothesMeta", "updatedAt"
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+            "unit", "gstRate", "variants", "clothesMeta", "shoesMeta", "updatedAt"
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
           targetCode, cId, stockItemId, sNo, name,
           purchasePrice, newPurchasePrice, expiryDate, cessPerc, openingStock,
           barcode, mrp, discountPerc, discountAmt, retailSalePrice,
-          unit, gstRate, variantsJson, clothesMetaJson
+          unit, gstRate, variantsJson, clothesMetaJson, shoesMetaJson
         );
       }
     } catch (dbErr) {
