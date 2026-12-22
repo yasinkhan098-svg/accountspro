@@ -1538,9 +1538,9 @@ export default function PurchasePOSListView({
             className="pos-touch-btn pos-purchase-action-btn"
             title="Clothes Variant SKU Generator, Size Chart & Excel/CSV Upload"
             style={{
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-              color: '#ffffff',
-              border: '1px solid rgba(255,255,255,0.35)',
+              background: 'linear-gradient(135deg, #fde047 0%, #facc15 55%, #eab308 100%)',
+              color: '#422006',
+              border: '1.5px solid #ca8a04',
               borderRadius: 6,
               padding: '8px 14px',
               fontSize: 12,
@@ -1550,7 +1550,7 @@ export default function PurchasePOSListView({
               alignItems: 'center',
               gap: 6,
               minHeight: 38,
-              boxShadow: '0 2px 6px rgba(37, 99, 235, 0.35)',
+              boxShadow: '0 2px 8px rgba(234, 179, 8, 0.4)',
             }}
           >
             <span style={{ fontSize: 14 }}>👕</span> Clothes Matrix / Excel
@@ -1566,10 +1566,12 @@ export default function PurchasePOSListView({
             className="pos-touch-btn pos-purchase-action-btn"
             title="Shoes (Footwear) Variant SKU Generator, Size Chart & Excel/CSV Upload"
             style={{
-              background: 'linear-gradient(135deg, #6d28d9 0%, #5b21b6 100%)',
-              color: '#ffffff',
-              border: '1px solid rgba(255,255,255,0.35)',
-              borderRadius: 6,
+              background: 'linear-gradient(135deg, rgba(186, 230, 253, 0.92) 0%, rgba(56, 189, 248, 0.85) 55%, rgba(14, 165, 233, 0.92) 100%)',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+              color: '#082f49',
+              border: '1.5px solid rgba(224, 242, 254, 0.85)',
+              borderRadius: 8,
               padding: '8px 14px',
               fontSize: 12,
               fontWeight: 900,
@@ -1578,7 +1580,7 @@ export default function PurchasePOSListView({
               alignItems: 'center',
               gap: 6,
               minHeight: 38,
-              boxShadow: '0 2px 6px rgba(109, 40, 217, 0.35)',
+              boxShadow: '0 4px 14px rgba(56, 189, 248, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.85), inset 0 -2px 4px rgba(2, 132, 199, 0.25)',
             }}
           >
             <span style={{ fontSize: 14 }}>👟</span> Shoes Matrix / Excel
@@ -2335,10 +2337,10 @@ export default function PurchasePOSListView({
                 className="pos-touch-btn"
                 style={{
                   background: isClothesVariantMode
-                    ? 'linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%)'
-                    : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                  color: '#ffffff',
-                  border: isClothesVariantMode ? '2px solid #0f172a' : '1.5px solid #1d4ed8',
+                    ? 'linear-gradient(135deg, #facc15 0%, #eab308 55%, #ca8a04 100%)'
+                    : 'linear-gradient(135deg, #fde047 0%, #facc15 55%, #eab308 100%)',
+                  color: '#422006',
+                  border: isClothesVariantMode ? '2px solid #854d0e' : '1.5px solid #ca8a04',
                   borderRadius: 20,
                   padding: '6px 14px',
                   fontSize: 12,
@@ -2347,7 +2349,9 @@ export default function PurchasePOSListView({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  boxShadow: '0 2px 6px rgba(37, 99, 235, 0.3)',
+                  boxShadow: isClothesVariantMode
+                    ? '0 3px 10px rgba(202, 138, 4, 0.45), inset 0 1px 2px rgba(255,255,255,0.6)'
+                    : '0 2px 6px rgba(234, 179, 8, 0.35)',
                 }}
                 title="Configure Clothes Gender, Sub-Variant, Color, Size & Garment SKU Barcode"
               >
@@ -2364,10 +2368,12 @@ export default function PurchasePOSListView({
                 className="pos-touch-btn"
                 style={{
                   background: isShoesVariantMode
-                    ? 'linear-gradient(135deg, #4c1d95 0%, #3b0764 100%)'
-                    : 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
-                  color: '#ffffff',
-                  border: isShoesVariantMode ? '2px solid #0f172a' : '1.5px solid #5b21b6',
+                    ? 'linear-gradient(135deg, rgba(125, 211, 252, 0.95) 0%, rgba(14, 165, 233, 0.9) 100%)'
+                    : 'linear-gradient(135deg, rgba(186, 230, 253, 0.9) 0%, rgba(56, 189, 248, 0.82) 55%, rgba(14, 165, 233, 0.88) 100%)',
+                  backdropFilter: 'blur(12px)',
+                  WebkitBackdropFilter: 'blur(12px)',
+                  color: '#082f49',
+                  border: isShoesVariantMode ? '2px solid #0369a1' : '1.5px solid rgba(255, 255, 255, 0.9)',
                   borderRadius: 20,
                   padding: '6px 14px',
                   fontSize: 12,
@@ -2376,7 +2382,9 @@ export default function PurchasePOSListView({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
-                  boxShadow: '0 2px 6px rgba(109, 40, 217, 0.3)',
+                  boxShadow: isShoesVariantMode
+                    ? '0 6px 16px rgba(14, 165, 233, 0.45), inset 0 1px 3px rgba(255, 255, 255, 0.9), inset 0 -2px 4px rgba(2, 132, 199, 0.3)'
+                    : '0 4px 12px rgba(56, 189, 248, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.85), inset 0 -2px 4px rgba(2, 132, 199, 0.2)',
                 }}
                 title="Configure Shoes Gender, Type, Color, UK/Kids Size & Shoebox SKU Barcode"
               >
