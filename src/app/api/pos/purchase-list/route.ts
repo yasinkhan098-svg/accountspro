@@ -39,9 +39,13 @@ async function ensureDatabaseTable() {
         "unit"            TEXT DEFAULT 'NOS',
         "gstRate"         REAL DEFAULT 18,
         "variants"        TEXT DEFAULT '[]',
+        "clothesMeta"     TEXT DEFAULT '',
         "updatedAt"       DATETIME DEFAULT CURRENT_TIMESTAMP
       )
     `);
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "POSPurchaseItem" ADD COLUMN "clothesMeta" TEXT DEFAULT ''`);
+    } catch (_) { }
     await prisma.$executeRawUnsafe(`
       CREATE INDEX IF NOT EXISTS "idx_pos_purchase_code" ON "POSPurchaseItem" ("companyCode")
     `);
@@ -67,7 +71,7 @@ export async function GET(req: Request) {
         if (Array.isArray(parsed) && parsed.length > 0) {
           diskItems = parsed;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Try reading from Online/Database table
@@ -83,7 +87,11 @@ export async function GET(req: Request) {
           let parsedVars: string[] = [];
           try {
             if (r.variants) parsedVars = JSON.parse(r.variants);
-          } catch (_) {}
+          } catch (_) { }
+          let parsedClothesMeta: any = undefined;
+          try {
+            if (r.clothesMeta) parsedClothesMeta = JSON.parse(r.clothesMeta);
+          } catch (_) { }
           return {
             id: r.stockItemId || r.id,
             sNo: r.sNo,
@@ -101,6 +109,7 @@ export async function GET(req: Request) {
             unit: r.unit || 'NOS',
             gstRate: Number(r.gstRate) || 18,
             variants: parsedVars,
+            clothesMeta: parsedClothesMeta,
           };
         });
       }
@@ -154,19 +163,23 @@ export async function POST(req: Request) {
                 return {
                   ...si,
                   barcode: found.barcode,
+                  sku: found.clothesMeta?.skuCode || found.barcode || si.sku,
                   mrp: found.mrp,
                   discountPerc: found.discountPerc,
                   discountAmt: found.discountAmt,
                   retailSalePrice: found.retailSalePrice,
                   expiryDate: found.expiryDate,
                   cessPerc: found.cessPerc,
+                  variant: found.variant ?? si.variant,
+                  variants: found.variants ?? si.variants,
+                  clothesMeta: found.clothesMeta ?? si.clothesMeta,
                 };
               }
               return si;
             });
             fs.writeFileSync(stockItemsFile, JSON.stringify(merged, null, 2), 'utf8');
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     } catch (fileErr) {
       console.warn("Local disk file write failed (non-fatal):", fileErr);
@@ -198,6 +211,7 @@ export async function POST(req: Request) {
         const unit = String(item.unit || 'NOS');
         const gstRate = Number(item.gstRate) || 18;
         const variantsJson = JSON.stringify(item.variants || []);
+        const clothesMetaJson = item.clothesMeta ? JSON.stringify(item.clothesMeta) : '';
         const stockItemId = Number(item.id) || 0;
 
         await prisma.$executeRawUnsafe(
@@ -205,12 +219,12 @@ export async function POST(req: Request) {
             "companyCode", "companyId", "stockItemId", "sNo", "name",
             "purchasePrice", "newPurchasePrice", "expiryDate", "cessPerc", "openingStock",
             "barcode", "mrp", "discountPerc", "discountAmt", "retailSalePrice",
-            "unit", "gstRate", "variants", "updatedAt"
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+            "unit", "gstRate", "variants", "clothesMeta", "updatedAt"
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
           targetCode, cId, stockItemId, sNo, name,
           purchasePrice, newPurchasePrice, expiryDate, cessPerc, openingStock,
           barcode, mrp, discountPerc, discountAmt, retailSalePrice,
-          unit, gstRate, variantsJson
+          unit, gstRate, variantsJson, clothesMetaJson
         );
       }
     } catch (dbErr) {
