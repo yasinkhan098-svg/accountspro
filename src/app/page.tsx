@@ -29,6 +29,7 @@ import { F8SalesPrintConfig } from '@/lib/printConfig/printConfigTypes';
 import InternationalSalesInvoicePrint from '@/components/printConfig/InternationalSalesInvoicePrint';
 import POSWorkflowContainer from '@/components/pos/POSWorkflowContainer';
 import PurchasePOSListView from '@/components/pos/PurchasePOSListView';
+import type { MatrixErpSyncResult } from '@/lib/pos/erpMatrixSyncService';
 import UserSwitchModal from '@/components/UserSwitchModal';
 import { permissionGuard, LANUser } from '@/lib/permissionGuard';
 import { lanUserManagementService } from '@/lib/lanUserManagementService';
@@ -1851,6 +1852,94 @@ export default function App() {
     fetchCompanies();
   }, [isMounted, isAuthenticated, currentUser?.id]);
 
+  // Preserves local unsynced/POS metadata (barcode, sku, clothesMeta, shoesMeta, hsnCode) when syncing from server
+  const mergeSyncedStockItems = useCallback((prev: any[], remoteItems: any[], cid: number, unitsList: any[]) => {
+    const others = prev.filter(si => Number(si.companyId) !== Number(cid));
+    const existingCo = prev.filter(si => Number(si.companyId) === Number(cid));
+
+    const normalizedRemote = remoteItems.map((si: any) => {
+      const localMatch = existingCo.find(l =>
+        (l.id && si.id && Number(l.id) === Number(si.id)) ||
+        (l.name && si.name && String(l.name).trim().toLowerCase() === String(si.name).trim().toLowerCase())
+      );
+      const u = resolveUnitString(si, unitsList);
+      return {
+        ...si,
+        unit: u || localMatch?.unit || 'NOS',
+        unitName: u || localMatch?.unitName || 'NOS',
+        under: si.under || si.groupName || localMatch?.under || 'Primary',
+        groupName: si.groupName || si.under || localMatch?.groupName || 'Primary',
+        category: si.category || si.categoryName || localMatch?.category || 'Not Applicable',
+        categoryName: si.categoryName || si.category || localMatch?.categoryName || 'Not Applicable',
+        barcode: si.barcode || localMatch?.barcode || '',
+        sku: si.sku || localMatch?.sku || si.barcode || localMatch?.barcode || '',
+        mrp: Number(si.mrp ?? localMatch?.mrp) || 0,
+        retailSalePrice: Number(si.retailSalePrice ?? localMatch?.retailSalePrice) || 0,
+        rateInclTax: Number(si.rateInclTax ?? localMatch?.rateInclTax) || 0,
+        hsnCode: si.hsnCode || localMatch?.hsnCode || '',
+        hsnDescription: si.hsnDescription || localMatch?.hsnDescription || '',
+        hsnDetailsSource: si.hsnDetailsSource || localMatch?.hsnDetailsSource || '',
+        variant: si.variant || localMatch?.variant || '',
+        variants: (Array.isArray(si.variants) && si.variants.length > 0) ? si.variants : (localMatch?.variants || []),
+        clothesMeta: si.clothesMeta || localMatch?.clothesMeta,
+        shoesMeta: si.shoesMeta || localMatch?.shoesMeta,
+      };
+    });
+
+    const remoteNames = new Set(normalizedRemote.map((r: any) => String(r.name || '').trim().toLowerCase()).filter(Boolean));
+    const remoteIds = new Set(normalizedRemote.map((r: any) => Number(r.id)).filter(Boolean));
+    const localOnly = existingCo.filter(l => {
+      const nm = String(l.name || '').trim().toLowerCase();
+      const id = Number(l.id) || 0;
+      if ((id && remoteIds.has(id)) || (nm && remoteNames.has(nm))) return false;
+      return id > 1000000000000 || Boolean(l.clothesMeta || l.shoesMeta || l.barcode);
+    });
+
+    return [...others, ...localOnly, ...normalizedRemote];
+  }, []);
+
+  const handleErpMatrixSync = useCallback((res: MatrixErpSyncResult) => {
+    const cid = Number(activeCompany?.id || 0);
+    if (!cid || !res) return;
+
+    if (Array.isArray(res.createdUnits) && res.createdUnits.length > 0) {
+      setAllUnits(prev => {
+        const existingSyms = new Set(
+          prev
+            .filter(u => Number(u.companyId) === cid || Number(u.companyId) === -1)
+            .map(u => String(u.symbol || u.name || '').trim().toLowerCase())
+        );
+        const add = res.createdUnits.filter(u => !existingSyms.has(String(u.symbol || u.name || '').trim().toLowerCase()));
+        return add.length > 0 ? [...prev, ...add] : prev;
+      });
+    }
+
+    if (Array.isArray(res.createdStockItems) && res.createdStockItems.length > 0) {
+      setAllStockItems(prev => {
+        const existingNames = new Set(
+          prev
+            .filter(si => Number(si.companyId) === cid)
+            .map(si => String(si.name || '').trim().toLowerCase())
+        );
+        const add = res.createdStockItems.filter(si => !existingNames.has(String(si.name || '').trim().toLowerCase()));
+        return add.length > 0 ? [...prev, ...add] : prev;
+      });
+    }
+
+    if (res.createdPurchaseVoucher) {
+      setAllVouchers(prev => {
+        const vNo = String(res.createdPurchaseVoucher.voucherNo || '');
+        const already = prev.some(v =>
+          Number(v.companyId) === cid && (
+            (v.id && res.createdPurchaseVoucher.id && Number(v.id) === Number(res.createdPurchaseVoucher.id)) ||
+            (vNo && String(v.voucherNo || '') === vNo && String(v.type || '') === 'Purchase')
+          )
+        );
+        return already ? prev : [...prev, res.createdPurchaseVoucher];
+      });
+    }
+  }, [activeCompany?.id]);
+
   // Cloud Sync for all data when Company is opened
   const syncData = useCallback(async () => {
     if (!isAuthenticated || !activeCompany || !activeCompany.id) return;
@@ -1936,19 +2025,7 @@ export default function App() {
       const siRes = await fetch(`/api/stock-items?companyId=${cid}`, { headers: { 'Authorization': `Bearer ${token}` } });
       const siData = await siRes.json();
       if (siRes.ok && siData.items) {
-        const normalizedItems = siData.items.map((si: any) => {
-          const u = resolveUnitString(si, allUnits);
-          return {
-            ...si,
-            unit: u,
-            unitName: u,
-            under: si.under || si.groupName || 'Primary',
-            groupName: si.groupName || si.under || 'Primary',
-            category: si.category || si.categoryName || 'Not Applicable',
-            categoryName: si.categoryName || si.category || 'Not Applicable',
-          };
-        });
-        setAllStockItems(prev => [...prev.filter(si => Number(si.companyId) !== Number(cid)), ...normalizedItems]);
+        setAllStockItems(prev => mergeSyncedStockItems(prev, siData.items, cid, allUnits));
       }
 
       // 4. Fetch Units
@@ -1999,19 +2076,7 @@ export default function App() {
         setAllLedgers(prev => [...prev.filter(l => Number(l.companyId) !== Number(cid)), ...pull.ledgers]);
       }
       if (Array.isArray(pull.stockItems) && pull.stockItems.length > 0) {
-        const normalizedPulled = pull.stockItems.map((si: any) => {
-          const u = resolveUnitString(si, pull.units);
-          return {
-            ...si,
-            unit: u,
-            unitName: u,
-            under: si.under || si.groupName || 'Primary',
-            groupName: si.groupName || si.under || 'Primary',
-            category: si.category || si.categoryName || 'Not Applicable',
-            categoryName: si.categoryName || si.category || 'Not Applicable',
-          };
-        });
-        setAllStockItems(prev => [...prev.filter(si => Number(si.companyId) !== Number(cid)), ...normalizedPulled]);
+        setAllStockItems(prev => mergeSyncedStockItems(prev, pull.stockItems, cid, pull.units || allUnits));
       }
       if (Array.isArray(pull.units) && pull.units.length > 0) {
         setAllUnits(prev => [...prev.filter(u => Number(u.companyId) !== Number(cid)), ...pull.units]);
@@ -5259,7 +5324,11 @@ export default function App() {
                   availableCompanies={companies}
                   stockItems={stockItems}
                   vouchers={vouchers}
+                  ledgers={ledgers}
+                  units={units}
+                  currentDate={currentDate}
                   onBack={goBack}
+                  onErpMatrixSync={handleErpMatrixSync}
                   onStockUpdated={updated => {
                     setAllStockItems(prev => {
                       const cid = Number(activeCompany?.id || 0);
@@ -5288,6 +5357,8 @@ export default function App() {
                 stockItems={stockItems}
                 ledgers={ledgers}
                 vouchers={vouchers}
+                units={units}
+                onErpMatrixSync={handleErpMatrixSync}
                 onBack={() => {
                   const curr = permissionGuard.getCurrentUser();
                   const hasBroadAccess = curr && (curr.isAdmin || (curr.permissions?.reports && Object.values(curr.permissions.reports).some(Boolean)) || (curr.permissions?.registers && Object.values(curr.permissions.registers).some(Boolean)));

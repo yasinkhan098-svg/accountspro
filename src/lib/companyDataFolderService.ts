@@ -140,7 +140,7 @@ class CompanyDataFolderService {
                   const fcName = String(fData.company.name || '').toLowerCase().trim();
                   const targetName = String(company.name || '').toLowerCase().trim();
                   if ((fData.company.id && company.id && String(fData.company.id) === String(company.id)) ||
-                      (fcName && targetName && fcName === targetName)) {
+                    (fcName && targetName && fcName === targetName)) {
                     return fc;
                   }
                 }
@@ -436,8 +436,13 @@ class CompanyDataFolderService {
         gstRate: Number(si.taxRate !== undefined ? si.taxRate : (si.gstRate || 18)),
         taxRate: Number(si.taxRate !== undefined ? si.taxRate : (si.gstRate || 18)),
         taxName: si.taxName || '',
+        hsnCode: si.hsnCode || '',
+        hsnDescription: si.hsnDescription || '',
+        hsnDetailsSource: si.hsnDetailsSource || undefined,
         variant: si.variant || (Array.isArray(si.variants) && si.variants[0]) || '',
         variants: si.variants || (si.variant ? [si.variant] : []),
+        clothesMeta: si.clothesMeta || undefined,
+        shoesMeta: si.shoesMeta || undefined,
         companyCode: code,
         companyId: unwrappedCompany?.id || code,
       }));
@@ -449,6 +454,7 @@ class CompanyDataFolderService {
         name: p.name,
         alias: p.barcode || '',
         partNumber: p.barcode || '',
+        sku: p.clothesMeta?.skuCode || p.shoesMeta?.skuCode || p.barcode || '',
         barcode: p.barcode || '',
         groupName: p.variant || 'Primary',
         categoryName: 'Primary',
@@ -457,6 +463,9 @@ class CompanyDataFolderService {
         gstRate: Number(p.taxRate !== undefined ? p.taxRate : (p.gstRate || 18)),
         taxRate: Number(p.taxRate !== undefined ? p.taxRate : (p.gstRate || 18)),
         taxName: p.taxName || '',
+        hsnCode: p.hsnCode || '',
+        hsnDescription: p.hsnDescription || '',
+        hsnDetailsSource: p.hsnDetailsSource || undefined,
         cessRate: Number(p.cessPerc || 0),
         mrp: Number(p.mrp || 0),
         retailSalePrice: Number(p.retailSalePrice || p.mrp || 0),
@@ -467,6 +476,8 @@ class CompanyDataFolderService {
         openingValue: Math.max(0, Number(p.openingStock || p.openingQty || 0)) * Math.max(0, Number(p.purchasePrice || p.openingRate || 0)),
         variant: p.variant || '',
         variants: p.variants || (p.variant ? [p.variant] : []),
+        clothesMeta: p.clothesMeta || undefined,
+        shoesMeta: p.shoesMeta || undefined,
         expiryDate: p.expiryDate || '',
       }));
     }
@@ -590,7 +601,7 @@ class CompanyDataFolderService {
         const filtered = codes.filter(c => c.toUpperCase() !== code);
         localStorage.setItem('ledgerx_company_folders_index', JSON.stringify(filtered));
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 2. Remove from C# bridge
     try {
@@ -600,7 +611,7 @@ class CompanyDataFolderService {
           method: 'POST',
         });
       }
-    } catch (_) {}
+    } catch (_) { }
 
     return true;
   }
@@ -658,8 +669,13 @@ class CompanyDataFolderService {
         gstRate: Number(si.taxRate !== undefined ? si.taxRate : (si.gstRate || 18)),
         taxRate: Number(si.taxRate !== undefined ? si.taxRate : (si.gstRate || 18)),
         taxName: si.taxName || '',
+        hsnCode: si.hsnCode || '',
+        hsnDescription: si.hsnDescription || '',
+        hsnDetailsSource: si.hsnDetailsSource || undefined,
         variant: si.variant || (Array.isArray(si.variants) && si.variants[0]) || '',
         variants: si.variants || (si.variant ? [si.variant] : []),
+        clothesMeta: si.clothesMeta || undefined,
+        shoesMeta: si.shoesMeta || undefined,
         companyCode: code,
         companyId: co?.id || code,
       }));
@@ -674,6 +690,7 @@ class CompanyDataFolderService {
         name: p.name,
         alias: p.barcode || '',
         partNumber: p.barcode || '',
+        sku: p.clothesMeta?.skuCode || p.shoesMeta?.skuCode || p.barcode || '',
         barcode: p.barcode || '',
         groupName: p.variant || 'Primary',
         categoryName: 'Primary',
@@ -682,6 +699,9 @@ class CompanyDataFolderService {
         gstRate: Number(p.taxRate !== undefined ? p.taxRate : (p.gstRate || 18)),
         taxRate: Number(p.taxRate !== undefined ? p.taxRate : (p.gstRate || 18)),
         taxName: p.taxName || '',
+        hsnCode: p.hsnCode || '',
+        hsnDescription: p.hsnDescription || '',
+        hsnDetailsSource: p.hsnDetailsSource || undefined,
         cessRate: Number(p.cessPerc || 0),
         mrp: Number(p.mrp || 0),
         retailSalePrice: Number(p.retailSalePrice || p.mrp || 0),
@@ -692,6 +712,8 @@ class CompanyDataFolderService {
         openingValue: Math.max(0, Number(p.openingStock || p.openingQty || 0)) * Math.max(0, Number(p.purchasePrice || p.openingRate || 0)),
         variant: p.variant || '',
         variants: p.variants || (p.variant ? [p.variant] : []),
+        clothesMeta: p.clothesMeta || undefined,
+        shoesMeta: p.shoesMeta || undefined,
         expiryDate: p.expiryDate || '',
       }));
     }
@@ -824,7 +846,7 @@ class CompanyDataFolderService {
       if (typeof window !== 'undefined' && posPurchaseList.length > 0) {
         localStorage.setItem(`ledgerx_pos_purchase_list_${code}`, JSON.stringify(posPurchaseList));
       }
-    } catch (_) {}
+    } catch (_) { }
 
     return data;
   }

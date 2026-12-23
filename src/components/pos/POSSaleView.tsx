@@ -496,10 +496,14 @@ export default function POSSaleView({
         else retailSalePrice = Number(si.rateInclTax || si.openingRate) || 0;
       }
 
+      const barcodeVal = (posMatch?.barcode || '').trim() || (si.barcode || '').trim() || (si.partNumber || '').trim();
       return {
         ...si,
         unit: resolvedUnit,
-        barcode: (posMatch?.barcode || '').trim() || (si.barcode || '').trim() || (si.partNumber || '').trim(),
+        barcode: barcodeVal,
+        sku: posMatch?.clothesMeta?.skuCode || posMatch?.shoesMeta?.skuCode || si.sku || barcodeVal,
+        hsnCode: si.hsnCode || posMatch?.hsnCode || '',
+        gstRate: Number(si.gstRate ?? posMatch?.gstRate ?? 18),
         mrp: mrp > 0 ? mrp : retailSalePrice,
         discountPerc,
         discountAmt,
@@ -507,6 +511,8 @@ export default function POSSaleView({
         expiryDate: posMatch?.expiryDate || si.expiryDate || '',
         variant: posMatch?.variant || (Array.isArray(posMatch?.variants) && posMatch.variants[0]) || si.variant || (Array.isArray(si.variants) && si.variants[0]) || '',
         variants: posMatch?.variants || (posMatch?.variant ? [posMatch.variant] : (si.variants || [])),
+        clothesMeta: posMatch?.clothesMeta || si.clothesMeta,
+        shoesMeta: posMatch?.shoesMeta || si.shoesMeta,
       };
     });
 
@@ -521,11 +527,13 @@ export default function POSSaleView({
         if (isNaN(retailSalePrice) || retailSalePrice <= 0) {
           retailSalePrice = mrp > 0 ? Math.max(0, mrp - (discountAmt || (mrp * discountPerc / 100))) : 0;
         }
+        const bVal = (p.barcode || '').trim();
         merged.push({
           id: p.id || Date.now() + Math.floor(Math.random() * 1000),
           name: p.name,
           unit: resolveUnitString(p),
-          barcode: (p.barcode || '').trim(),
+          barcode: bVal,
+          sku: p.clothesMeta?.skuCode || p.shoesMeta?.skuCode || bVal,
           mrp: mrp > 0 ? mrp : retailSalePrice,
           discountPerc,
           discountAmt,
@@ -537,6 +545,8 @@ export default function POSSaleView({
           expiryDate: p.expiryDate || '',
           variant: p.variant || (Array.isArray(p.variants) && p.variants[0]) || '',
           variants: p.variants || (p.variant ? [p.variant] : []),
+          clothesMeta: p.clothesMeta || undefined,
+          shoesMeta: p.shoesMeta || undefined,
         });
       }
     });

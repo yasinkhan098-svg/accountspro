@@ -41,6 +41,8 @@ import {
   getShoeSizeConversion,
 } from '@/lib/pos/shoesCatalog';
 import { ShoesBulkItemInput, ShoesMatrixModal } from '@/components/pos/ShoesMatrixModal';
+import { resolveApparelTaxAndUnit } from '@/lib/pos/apparelHsnMapper';
+import { MatrixErpSyncResult, syncNewMatrixItemsToErp } from '@/lib/pos/erpMatrixSyncService';
 
 export interface POSPurchaseItem {
   id: number;
@@ -61,6 +63,8 @@ export interface POSPurchaseItem {
   retailSalePrice: number;     // MRP - Discount
   unit: string;
   gstRate: number;
+  hsnCode?: string;
+  hsnDescription?: string;
   variant?: string;
   variants?: string[];
   clothesMeta?: ClothesMeta;
@@ -73,8 +77,12 @@ interface PurchasePOSListViewProps {
   availableCompanies?: any[];
   stockItems: any[];
   vouchers: any[];
+  ledgers?: any[];
+  units?: any[];
+  currentDate?: string;
   onBack: () => void;
   onStockUpdated?: (updatedStock: any[]) => void;
+  onErpMatrixSync?: (syncResult: MatrixErpSyncResult) => void;
   onSwitchCompany?: (targetCompany: any) => void;
 }
 
@@ -87,8 +95,12 @@ export default function PurchasePOSListView({
   availableCompanies = [],
   stockItems = [],
   vouchers = [],
+  ledgers = [],
+  units = [],
+  currentDate,
   onBack,
   onStockUpdated,
+  onErpMatrixSync,
   onSwitchCompany,
 }: PurchasePOSListViewProps) {
   const currencySymbol = useMemo(() => {
@@ -266,7 +278,12 @@ export default function PurchasePOSListView({
   }, [vouchers]);
 
   // 3. PERSISTENCE ENGINE: Save immediately to Database, Local Disk & Company Folder
-  const persistChanges = useCallback(async (currentItems: POSPurchaseItem[]) => {
+  const persistChanges = useCallback(async (
+    currentItems: POSPurchaseItem[],
+    extraStockItems?: any[],
+    updatedVouchers?: any[],
+    updatedUnits?: any[]
+  ) => {
     if (!currentItems || currentItems.length === 0) return;
     setSaveStatus('saving');
     try {
@@ -297,19 +314,37 @@ export default function PurchasePOSListView({
         console.warn("API save error:", err);
       }
 
-      // C. Save to C# Launcher Bridge and Local Company Folder (both posPurchaseList AND stockItems!)
+      // Combine parent stockItems with any newly synced ERP stock items (extraStockItems takes precedence)
+      const knownStockMap = new Map<string, any>();
+      (stockItems || []).forEach((si: any) => {
+        if (!si) return;
+        const k = String(si.name || '').trim().toLowerCase() || String(si.id || '');
+        if (k) knownStockMap.set(k, si);
+      });
+      (extraStockItems || []).forEach((si: any) => {
+        if (!si) return;
+        const k = String(si.name || '').trim().toLowerCase() || String(si.id || '');
+        if (k) knownStockMap.set(k, { ...(knownStockMap.get(k) || {}), ...si });
+      });
+      const combinedKnownStock = Array.from(knownStockMap.values());
+
+      // C. Save to C# Launcher Bridge and Local Company Folder (posPurchaseList + stockItems + optional units/vouchers)
       try {
         const convertedStockItems = stampedItems.map((it: any) => {
-          const originalSi = (stockItems || []).find((si: any) => si.id === it.id || (si.name && si.name.trim().toLowerCase() === (it.name || '').trim().toLowerCase()));
+          const originalSi = combinedKnownStock.find((si: any) => si.id === it.id || (si.name && si.name.trim().toLowerCase() === (it.name || '').trim().toLowerCase()));
           const trueOpeningQty = Math.max(0, Number(originalSi?.openingQty !== undefined ? originalSi.openingQty : (it.openingStock !== undefined ? it.openingStock : it.openingQty)) || 0);
           const trueOpeningRate = Math.max(0, Number(originalSi?.openingRate !== undefined ? originalSi.openingRate : (it.purchasePrice || it.newPurchasePrice)) || 0);
           return {
+            ...(originalSi || {}),
             id: it.id,
             name: it.name,
             companyId: companyId,
             companyCode: companyCode,
             barcode: it.barcode || '',
-            sku: it.clothesMeta?.skuCode || it.shoesMeta?.skuCode || it.barcode || '',
+            sku: it.clothesMeta?.skuCode || it.shoesMeta?.skuCode || it.barcode || originalSi?.sku || '',
+            hsnCode: it.hsnCode || originalSi?.hsnCode || '',
+            hsnDescription: it.hsnDescription || originalSi?.hsnDescription || '',
+            hsnDetailsSource: originalSi?.hsnDetailsSource || (it.hsnCode ? 'Specify details here' : ''),
             mrp: Number(it.mrp) || 0,
             retailSalePrice: Number(it.retailSalePrice) || 0,
             rateInclTax: Number(it.retailSalePrice) || 0,
@@ -317,9 +352,9 @@ export default function PurchasePOSListView({
             openingStock: trueOpeningQty,
             openingRate: trueOpeningRate,
             openingValue: trueOpeningQty * trueOpeningRate,
-            unit: it.unit || 'Nos',
-            unitName: it.unit || 'Nos',
-            gstRate: Number(it.gstRate) || 18,
+            unit: it.unit || originalSi?.unit || 'Nos',
+            unitName: it.unit || originalSi?.unitName || 'Nos',
+            gstRate: Number(it.gstRate ?? originalSi?.gstRate ?? 18),
             cessPerc: Number(it.cessPerc) || 0,
             expiryDate: it.expiryDate || '',
             variant: it.variant || '',
@@ -331,8 +366,11 @@ export default function PurchasePOSListView({
 
         await companyDataFolderService.saveCompanyFolder({
           companyCode,
+          company: company ? { ...company, companyCode } : undefined,
           posPurchaseList: stampedItems,
           stockItems: convertedStockItems,
+          ...(updatedVouchers && updatedVouchers.length > 0 ? { vouchers: updatedVouchers } : {}),
+          ...(updatedUnits && updatedUnits.length > 0 ? { units: updatedUnits } : {}),
         });
       } catch (err) {
         console.warn("Folder service save error:", err);
@@ -340,7 +378,7 @@ export default function PurchasePOSListView({
 
       // D. Merge updated fields back into stockItems for POS Sale
       if (onStockUpdated) {
-        const scopedStockItems = (stockItems || []).filter(si => {
+        const scopedStockItems = combinedKnownStock.filter(si => {
           if (!companyId) return true;
           return !si.companyId || Number(si.companyId) === Number(companyId);
         });
@@ -352,6 +390,8 @@ export default function PurchasePOSListView({
               companyId: companyId || si.companyId,
               barcode: found.barcode,
               sku: found.clothesMeta?.skuCode || found.shoesMeta?.skuCode || found.barcode,
+              hsnCode: found.hsnCode || si.hsnCode || '',
+              hsnDescription: found.hsnDescription || si.hsnDescription || '',
               mrp: found.mrp,
               discountPerc: found.discountPerc,
               discountAmt: found.discountAmt,
@@ -372,18 +412,23 @@ export default function PurchasePOSListView({
         currentItems.forEach(it => {
           const nm = (it.name || '').trim().toLowerCase();
           if (!existingIdSet.has(Number(it.id)) && !existingNameSet.has(nm)) {
+            const matchedExtra = (extraStockItems || []).find((si: any) => Number(si.id) === Number(it.id) || (si.name && si.name.trim().toLowerCase() === nm));
             updatedStockItems.push({
+              ...(matchedExtra || {}),
               id: it.id,
               name: it.name,
               companyId: companyId,
               companyCode: companyCode,
               barcode: it.barcode || '',
               sku: it.clothesMeta?.skuCode || it.shoesMeta?.skuCode || it.barcode || '',
+              hsnCode: it.hsnCode || matchedExtra?.hsnCode || '',
+              hsnDescription: it.hsnDescription || matchedExtra?.hsnDescription || '',
+              hsnDetailsSource: matchedExtra?.hsnDetailsSource || (it.hsnCode ? 'Specify details here' : ''),
               mrp: Number(it.mrp) || 0,
               retailSalePrice: Number(it.retailSalePrice) || 0,
               rateInclTax: Number(it.retailSalePrice) || 0,
-              openingQty: Number(it.openingStock) || 0,
-              openingStock: Number(it.openingStock) || 0,
+              openingQty: matchedExtra?.openingQty !== undefined ? Number(matchedExtra.openingQty) : (Number(it.openingStock) || 0),
+              openingStock: matchedExtra?.openingStock !== undefined ? Number(matchedExtra.openingStock) : (Number(it.openingStock) || 0),
               unit: it.unit || 'NOS',
               unitName: it.unit || 'NOS',
               gstRate: Number(it.gstRate) || 5,
@@ -405,7 +450,7 @@ export default function PurchasePOSListView({
       console.error("Persist error:", e);
       setSaveStatus('dirty');
     }
-  }, [storageKey, companyId, companyCode, stockItems, onStockUpdated]);
+  }, [storageKey, company, companyId, companyCode, stockItems, onStockUpdated]);
 
   // Debounced auto-save on change
   const triggerAutoSave = useCallback((updatedItems: POSPurchaseItem[]) => {
@@ -535,7 +580,9 @@ export default function PurchasePOSListView({
         discountAmt: Math.round(discountAmt * 100) / 100,
         retailSalePrice: Math.round(retailSalePrice * 100) / 100,
         unit: resolveUnitString(si) || resolveUnitString(saved),
-        gstRate: Number(si.gstRate) || 18,
+        gstRate: Number(si.gstRate ?? saved.gstRate) || 18,
+        hsnCode: si.hsnCode || saved.hsnCode || '',
+        hsnDescription: si.hsnDescription || saved.hsnDescription || '',
         variant: saved.variant || (Array.isArray(saved.variants) && saved.variants[0]) || si.variant || (Array.isArray(si.variants) && si.variants[0]) || '',
         variants: saved.variants || (saved.variant ? [saved.variant] : (si.variants || [])),
         clothesMeta: saved.clothesMeta || si.clothesMeta || undefined,
@@ -571,6 +618,8 @@ export default function PurchasePOSListView({
           retailSalePrice: Number(s.retailSalePrice) || 0,
           unit: resolveUnitString(s),
           gstRate: Number(s.gstRate) || 18,
+          hsnCode: s.hsnCode || '',
+          hsnDescription: s.hsnDescription || '',
           variant: s.variant || (Array.isArray(s.variants) && s.variants[0]) || '',
           variants: s.variants || (s.variant ? [s.variant] : []),
           clothesMeta: s.clothesMeta || undefined,
@@ -1146,78 +1195,165 @@ export default function PurchasePOSListView({
       openingStock: number;
       gstRate: number;
       unit: string;
+      hsnCode?: string;
+      hsnDescription?: string;
       variant: string;
       variants: string[];
       clothesMeta?: ClothesMeta;
       shoesMeta?: ShoesMeta;
     }>
   ): number => {
-    let added = 0;
-    setItems(prev => {
-      const existingBarcodes = new Set(prev.map(i => String(i.barcode || '').trim().toUpperCase()).filter(Boolean));
-      const existingNames = new Set(prev.map(i => String(i.name || '').trim().toLowerCase()).filter(Boolean));
-      let nextId = prev.reduce((max, i) => Math.max(max, Number(i.id) || 0), Date.now());
-      const newRows: POSPurchaseItem[] = [];
+    const prev = itemsRef.current || [];
+    const existingBarcodes = new Set(prev.map(i => String(i.barcode || '').trim().toUpperCase()).filter(Boolean));
+    const existingNames = new Set(prev.map(i => String(i.name || '').trim().toLowerCase()).filter(Boolean));
+    let nextId = prev.reduce((max, i) => Math.max(max, Number(i.id) || 0), Date.now());
+    const newRows: POSPurchaseItem[] = [];
 
-      rows.forEach(r => {
-        const skuUpper = String(r.barcode || '').trim().toUpperCase();
-        const nameLower = String(r.name || '').trim().toLowerCase();
-        if ((skuUpper && existingBarcodes.has(skuUpper)) || (nameLower && existingNames.has(nameLower))) {
-          return;
-        }
-        existingBarcodes.add(skuUpper);
-        existingNames.add(nameLower);
-        nextId += 1;
-        added += 1;
-        newRows.push({
-          id: nextId,
-          sNo: prev.length + newRows.length + 1,
-          name: r.name,
-          purchasePrice: Number(r.purchasePrice) || 0,
-          newPurchasePrice: Number(r.purchasePrice) || 0,
-          expiryDate: '',
-          cessPerc: 0,
-          openingStock: Number(r.openingStock) || 0,
-          closingStock: Number(r.openingStock) || 0,
-          currentStock: Number(r.openingStock) || 0,
-          barcode: r.barcode,
-          mrp: Number(r.mrp) || 0,
-          discountPerc: r.mrp > r.retailSalePrice ? Math.round(((r.mrp - r.retailSalePrice) / r.mrp) * 10000) / 100 : 0,
-          discountAmt: r.mrp > r.retailSalePrice ? Math.round((r.mrp - r.retailSalePrice) * 100) / 100 : 0,
-          retailSalePrice: Number(r.retailSalePrice) || Number(r.mrp) || 0,
-          unit: r.unit,
-          gstRate: Number(r.gstRate) || 5,
-          variant: r.variant,
-          variants: r.variants,
-          clothesMeta: r.clothesMeta,
-          shoesMeta: r.shoesMeta,
-        });
+    rows.forEach(r => {
+      const skuUpper = String(r.barcode || '').trim().toUpperCase();
+      const nameLower = String(r.name || '').trim().toLowerCase();
+      if ((skuUpper && existingBarcodes.has(skuUpper)) || (nameLower && existingNames.has(nameLower))) {
+        return;
+      }
+      existingBarcodes.add(skuUpper);
+      existingNames.add(nameLower);
+      nextId += 1;
+      const taxAndUnit = resolveApparelTaxAndUnit(r.clothesMeta, r.shoesMeta);
+      const resolvedUnit = (r.unit || taxAndUnit.unit || 'PCS').trim();
+      const resolvedHsn = r.hsnCode || taxAndUnit.hsnCode || '';
+      const resolvedHsnDesc = r.hsnDescription || taxAndUnit.hsnDescription || '';
+
+      newRows.push({
+        id: nextId,
+        sNo: prev.length + newRows.length + 1,
+        name: r.name,
+        purchasePrice: Number(r.purchasePrice) || 0,
+        newPurchasePrice: Number(r.purchasePrice) || 0,
+        expiryDate: '',
+        cessPerc: 0,
+        openingStock: Number(r.openingStock) || 0,
+        closingStock: Number(r.openingStock) || 0,
+        currentStock: Number(r.openingStock) || 0,
+        barcode: r.barcode,
+        mrp: Number(r.mrp) || 0,
+        discountPerc: r.mrp > r.retailSalePrice ? Math.round(((r.mrp - r.retailSalePrice) / r.mrp) * 10000) / 100 : 0,
+        discountAmt: r.mrp > r.retailSalePrice ? Math.round((r.mrp - r.retailSalePrice) * 100) / 100 : 0,
+        retailSalePrice: Number(r.retailSalePrice) || Number(r.mrp) || 0,
+        unit: resolvedUnit,
+        gstRate: Number(r.gstRate) || 5,
+        hsnCode: resolvedHsn,
+        hsnDescription: resolvedHsnDesc,
+        variant: r.variant,
+        variants: r.variants,
+        clothesMeta: r.clothesMeta,
+        shoesMeta: r.shoesMeta,
       });
-
-      if (newRows.length === 0) return prev;
-      const merged = syncLooseItemsAlphabeticalKeys([...prev, ...newRows]);
-      persistChanges(merged);
-      return merged;
     });
-    return added;
-  }, [persistChanges]);
+
+    if (newRows.length === 0) return 0;
+
+    const merged = syncLooseItemsAlphabeticalKeys([...prev, ...newRows]);
+    setItems(merged);
+
+    // Run ERP Sync + Permanent Disk/DB Persistence outside React state updater
+    (async () => {
+      try {
+        const effectiveVoucherDate = currentDate || new Date().toISOString().split('T')[0];
+        const erpRes = await syncNewMatrixItemsToErp({
+          company,
+          companyCode,
+          newItems: newRows.map(nr => ({
+            id: nr.id,
+            name: nr.name,
+            barcode: nr.barcode,
+            purchasePrice: nr.purchasePrice,
+            mrp: nr.mrp,
+            retailSalePrice: nr.retailSalePrice,
+            openingStock: nr.openingStock,
+            gstRate: nr.gstRate,
+            unit: nr.unit,
+            variant: nr.variant || '',
+            variants: nr.variants || [],
+            hsnCode: nr.hsnCode,
+            hsnDescription: nr.hsnDescription,
+            clothesMeta: nr.clothesMeta,
+            shoesMeta: nr.shoesMeta,
+          })),
+          existingUnits: units || [],
+          existingStockItems: stockItems || [],
+          existingLedgers: ledgers || [],
+          existingVouchers: vouchers || [],
+          voucherDate: effectiveVoucherDate,
+        });
+
+        // Apply any backend-assigned StockItem IDs back to rows cleanly
+        let finalMerged = merged;
+        if (erpRes.createdStockItems.length > 0) {
+          const idByName = new Map<string, number>();
+          erpRes.createdStockItems.forEach(si => {
+            if (si?.name && si?.id) idByName.set(String(si.name).trim().toLowerCase(), Number(si.id));
+          });
+          let changedId = false;
+          finalMerged = merged.map(row => {
+            const mappedId = idByName.get(String(row.name || '').trim().toLowerCase());
+            if (mappedId && mappedId !== row.id) {
+              changedId = true;
+              return { ...row, id: mappedId };
+            }
+            return row;
+          });
+          if (changedId) {
+            setItems(finalMerged);
+          }
+        }
+
+        if (onErpMatrixSync) {
+          onErpMatrixSync(erpRes);
+        }
+
+        const nextUnits = erpRes.createdUnits.length > 0
+          ? [...(units || []), ...erpRes.createdUnits]
+          : undefined;
+        const nextVouchers = erpRes.createdPurchaseVoucher
+          ? [...(vouchers || []), erpRes.createdPurchaseVoucher]
+          : undefined;
+
+        await persistChanges(finalMerged, erpRes.createdStockItems, nextVouchers, nextUnits);
+      } catch (err) {
+        console.warn("Matrix ERP sync failed (falling back to local persist):", err);
+        await persistChanges(merged);
+      }
+    })();
+
+    return newRows.length;
+  }, [company, companyCode, currentDate, ledgers, units, stockItems, vouchers, onErpMatrixSync, persistChanges]);
 
   const handleBulkAddClothesItems = useCallback((rows: ClothesBulkItemInput[]): number => {
-    return appendBulkStructuredItems(rows.map(r => ({
-      ...r,
-      unit: 'PCS',
-      variant: formatClothesVariantBadge(r.clothesMeta),
-      variants: ['Clothes', r.clothesMeta.variantLabel, r.clothesMeta.skuCode],
-    })));
+    return appendBulkStructuredItems(rows.map(r => {
+      const resolved = resolveApparelTaxAndUnit(r.clothesMeta, undefined);
+      return {
+        ...r,
+        unit: resolved.unit || 'PCS',
+        hsnCode: resolved.hsnCode,
+        hsnDescription: resolved.hsnDescription,
+        variant: formatClothesVariantBadge(r.clothesMeta),
+        variants: ['Clothes', r.clothesMeta.variantLabel, r.clothesMeta.skuCode],
+      };
+    }));
   }, [appendBulkStructuredItems]);
 
   const handleBulkAddShoesItems = useCallback((rows: ShoesBulkItemInput[]): number => {
-    return appendBulkStructuredItems(rows.map(r => ({
-      ...r,
-      unit: 'PAIR',
-      variant: formatShoesVariantBadge(r.shoesMeta),
-      variants: ['Shoes', r.shoesMeta.typeLabel, r.shoesMeta.skuCode],
-    })));
+    return appendBulkStructuredItems(rows.map(r => {
+      const resolved = resolveApparelTaxAndUnit(undefined, r.shoesMeta);
+      return {
+        ...r,
+        unit: resolved.unit || 'PAIR',
+        hsnCode: resolved.hsnCode,
+        hsnDescription: resolved.hsnDescription,
+        variant: formatShoesVariantBadge(r.shoesMeta),
+        variants: ['Shoes', r.shoesMeta.typeLabel, r.shoesMeta.skuCode],
+      };
+    }));
   }, [appendBulkStructuredItems]);
 
   // Global keyboard shortcuts (Ctrl+S, F3 & Escape)

@@ -173,6 +173,8 @@ export async function POST(req: Request) {
                   ...si,
                   barcode: found.barcode,
                   sku: found.clothesMeta?.skuCode || found.shoesMeta?.skuCode || found.barcode || si.sku,
+                  hsnCode: found.hsnCode || si.hsnCode || '',
+                  hsnDescription: found.hsnDescription || si.hsnDescription || '',
                   mrp: found.mrp,
                   discountPerc: found.discountPerc,
                   discountAmt: found.discountAmt,

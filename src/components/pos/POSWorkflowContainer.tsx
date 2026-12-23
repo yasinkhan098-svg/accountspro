@@ -6,6 +6,7 @@ import PurchasePOSListView from './PurchasePOSListView';
 import { companyDataFolderService } from '@/lib/companyDataFolderService';
 import { permissionGuard } from '@/lib/permissionGuard';
 import { posTrainingService, TrainingDataPackage, TRAINING_COMPANY } from '@/lib/pos/posTrainingService';
+import type { MatrixErpSyncResult } from '@/lib/pos/erpMatrixSyncService';
 
 interface POSWorkflowContainerProps {
   company: any;
@@ -13,11 +14,13 @@ interface POSWorkflowContainerProps {
   stockItems: any[];
   ledgers: any[];
   vouchers: any[];
+  units?: any[];
   onBack: () => void;
   onOpenGateway?: () => void;
   onOpenVoucher?: (voucherType: string) => void;
   onStockUpdated?: (updatedStock: any[]) => void;
   onVouchersUpdated?: (updatedVouchers: any[]) => void;
+  onErpMatrixSync?: (syncResult: MatrixErpSyncResult) => void;
   onOpenPurchasePOSList?: () => void;
   onSwitchCompany?: (targetCompany: any) => void;
 }
@@ -28,11 +31,13 @@ export default function POSWorkflowContainer({
   stockItems = [],
   ledgers = [],
   vouchers = [],
+  units = [],
   onBack,
   onOpenGateway,
   onOpenVoucher,
   onStockUpdated,
   onVouchersUpdated,
+  onErpMatrixSync,
   onOpenPurchasePOSList,
   onSwitchCompany,
 }: POSWorkflowContainerProps) {
@@ -356,6 +361,8 @@ export default function POSWorkflowContainer({
         availableCompanies={isTrainingMode ? [] : availableCompanies}
         stockItems={isTrainingMode ? (trainingPkg?.stockItems || []) : (localStockItems && localStockItems.length > 0 ? localStockItems : stockItems)}
         vouchers={isTrainingMode ? (trainingPkg?.vouchers || []) : (localVouchers && localVouchers.length > 0 ? localVouchers : vouchers)}
+        ledgers={isTrainingMode ? (trainingPkg?.ledgers || []) : (localLedgers && localLedgers.length > 0 ? localLedgers : ledgers)}
+        units={units}
         onSwitchCompany={handleSwitchCompanyDirectly}
         onBack={() => {
           if (cashierUser && !cashierUser.isAdmin && !cashierUser.permissions?.vouchers?.['POS Sale']) {
@@ -372,6 +379,30 @@ export default function POSWorkflowContainer({
           } else {
             setLocalStockItems(updated);
             if (onStockUpdated) onStockUpdated(updated);
+          }
+        }}
+        onErpMatrixSync={(res) => {
+          if (isTrainingMode && trainingPkg) {
+            const newPkg = {
+              ...trainingPkg,
+              stockItems: [...(trainingPkg.stockItems || []), ...(res.createdStockItems || [])],
+              vouchers: res.createdPurchaseVoucher
+                ? [...(trainingPkg.vouchers || []), res.createdPurchaseVoucher]
+                : (trainingPkg.vouchers || []),
+            };
+            setTrainingPkg(newPkg);
+            posTrainingService.persistToDisk(newPkg);
+            return;
+          }
+          if (res.createdPurchaseVoucher) {
+            setLocalVouchers(prev => {
+              const next = [...prev, res.createdPurchaseVoucher];
+              if (onVouchersUpdated) onVouchersUpdated(next);
+              return next;
+            });
+          }
+          if (onErpMatrixSync) {
+            onErpMatrixSync(res);
           }
         }}
       />
