@@ -13,6 +13,7 @@ import { getCompanyTaxInfo } from '@/lib/taxEngine';
 import type { ClothesMeta } from './clothesCatalog';
 import type { ShoesMeta } from './shoesCatalog';
 import { resolveApparelTaxAndUnit } from './apparelHsnMapper';
+import { isSafeItemId, nextSafeNumericId } from './uniqueItemId';
 
 export interface MatrixErpSyncItemInput {
   id: number;
@@ -168,7 +169,7 @@ export async function syncNewMatrixItemsToErp(params: {
     const itemOpeningQty = willBookPurchaseVoucher ? 0 : openingQty;
 
     const stockItemPayload: any = {
-      id: it.id || (Date.now() + i + 50),
+      id: isSafeItemId(it.id) ? it.id : nextSafeNumericId(existingStockItems, i + 50),
       companyId,
       companyCode,
       name: cleanName,

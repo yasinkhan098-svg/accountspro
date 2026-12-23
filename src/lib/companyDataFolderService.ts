@@ -16,6 +16,7 @@
 
 import { permissionGuard } from './permissionGuard';
 import { getCompanyTaxInfo } from './taxEngine';
+import { healItemIdsAndBarcodes } from './pos/uniqueItemId';
 
 export interface CompanyFolderData {
   companyCode: string;
@@ -482,7 +483,7 @@ class CompanyDataFolderService {
       }));
     }
 
-    // Strict Deduplication: Never allow duplicate stockItems or posPurchaseList in saveCompanyFolder
+    // Strict Deduplication + ID/Barcode Self-Healing: Never allow duplicate or unsafe (>1e14) IDs
     if (Array.isArray(cleanData.stockItems)) {
       const uniqueStock: any[] = [];
       const seenStock = new Set<string>();
@@ -493,7 +494,7 @@ class CompanyDataFolderService {
         seenStock.add(n);
         uniqueStock.push(si);
       }
-      cleanData.stockItems = uniqueStock;
+      cleanData.stockItems = healItemIdsAndBarcodes(uniqueStock);
     }
 
     if (Array.isArray(cleanData.posPurchaseList)) {
@@ -509,7 +510,7 @@ class CompanyDataFolderService {
           sNo: uniquePOS.length + 1,
         });
       }
-      cleanData.posPurchaseList = uniquePOS;
+      cleanData.posPurchaseList = healItemIdsAndBarcodes(uniquePOS);
     }
 
     // 1. Electron bridge
@@ -797,7 +798,7 @@ class CompanyDataFolderService {
       }
     }
 
-    // Strict Deduplication in loadCompanyFolder: Never allow duplicate stockItems or posPurchaseList
+    // Strict Deduplication + ID/Barcode Self-Healing in loadCompanyFolder
     if (Array.isArray(stockItems)) {
       const uniqueStock: any[] = [];
       const seenStock = new Set<string>();
@@ -808,7 +809,7 @@ class CompanyDataFolderService {
         seenStock.add(n);
         uniqueStock.push(si);
       }
-      stockItems = uniqueStock;
+      stockItems = healItemIdsAndBarcodes(uniqueStock);
     }
 
     if (Array.isArray(posPurchaseList)) {
@@ -824,7 +825,7 @@ class CompanyDataFolderService {
           sNo: uniquePOS.length + 1,
         });
       }
-      posPurchaseList = uniquePOS;
+      posPurchaseList = healItemIdsAndBarcodes(uniquePOS);
     }
 
     // 3. Stamp every item with companyCode and companyId

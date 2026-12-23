@@ -43,6 +43,12 @@ import {
 import { ShoesBulkItemInput, ShoesMatrixModal } from '@/components/pos/ShoesMatrixModal';
 import { resolveApparelTaxAndUnit } from '@/lib/pos/apparelHsnMapper';
 import { MatrixErpSyncResult, syncNewMatrixItemsToErp } from '@/lib/pos/erpMatrixSyncService';
+import {
+  getConflictingItemIds,
+  healItemIdsAndBarcodes,
+  isSafeItemId,
+  nextSafeNumericId,
+} from '@/lib/pos/uniqueItemId';
 
 export interface POSPurchaseItem {
   id: number;
@@ -196,8 +202,13 @@ export default function PurchasePOSListView({
     const targetId = Number(item.id) || 0;
     const targetName = (item.name || '').trim().toLowerCase();
 
-    // Look up original stock item in stockItems for true opening quantity
-    const matchedSi = (stockItems || []).find((si: any) => (targetId > 0 && Number(si.id) === targetId) || (si.name && si.name.trim().toLowerCase() === targetName));
+    // Look up original stock item in stockItems for true opening quantity (name-first, never mix conflicting names via corrupt IDs)
+    const matchedSi = (stockItems || []).find((si: any) => {
+      const siName = (si.name || '').trim().toLowerCase();
+      if (targetName && siName === targetName) return true;
+      const namesConflict = Boolean(siName && targetName && siName !== targetName);
+      return !namesConflict && isSafeItemId(targetId) && Number(si.id) === targetId;
+    });
     let baseOpening = 0;
     if (matchedSi && matchedSi.openingQty !== undefined && matchedSi.openingQty !== null && matchedSi.openingQty !== '') {
       baseOpening = Number(matchedSi.openingQty) || 0;
@@ -215,7 +226,8 @@ export default function PurchasePOSListView({
       for (const ie of v.inventoryEntries) {
         const matchId = Number(ie.stockItemId || ie.itemId) || 0;
         const matchName = (ie.itemName || '').trim().toLowerCase();
-        if ((targetId > 0 && matchId === targetId) || (matchName && targetName && matchName === targetName)) {
+        const namesConflict = Boolean(matchName && targetName && matchName !== targetName);
+        if ((matchName && targetName && matchName === targetName) || (!namesConflict && isSafeItemId(targetId) && matchId === targetId)) {
           const q = Number(ie.qty) || 0;
           if (vType === 'Purchase' || vType === 'Sales Return' || vType === 'Credit Note') {
             stock += q;
@@ -254,7 +266,8 @@ export default function PurchasePOSListView({
       for (const ie of v.inventoryEntries) {
         const matchId = Number(ie.stockItemId || ie.itemId);
         const matchName = (ie.itemName || '').trim().toLowerCase();
-        if (matchId === targetId || (matchName && matchName === targetName)) {
+        const namesConflict = Boolean(matchName && targetName && matchName !== targetName);
+        if ((matchName && matchName === targetName) || (!namesConflict && isSafeItemId(targetId) && matchId === targetId)) {
           if (vDate >= latestVoucherDate) {
             latestVoucherDate = vDate;
             const rate = Number(ie.rate) || 0;
@@ -464,7 +477,6 @@ export default function PurchasePOSListView({
   // Helper to build list by combining stock items with saved data
   const buildItemsList = useCallback((savedData: any[], explicitStockItems?: any[]): POSPurchaseItem[] => {
     const assignedBarcodes: string[] = [];
-    const savedMap = new Map<string, any>();
 
     const targetCode = String(companyCode || company?.companyCode || company?.code || '').toUpperCase().trim();
     const targetId = Number(companyId || company?.id);
@@ -479,16 +491,23 @@ export default function PurchasePOSListView({
       return false;
     };
 
-    // Index saved items by ID and by lowercased name (strictly for this company)
-    (savedData || []).forEach(s => {
+    const safeSavedData = healItemIdsAndBarcodes(savedData || []);
+    const badSavedIds = getConflictingItemIds(safeSavedData);
+    const savedByName = new Map<string, any>();
+    const savedBySafeId = new Map<string, any>();
+
+    // Index saved items by lowercased name FIRST and safe unique ID second
+    safeSavedData.forEach(s => {
       if (!s) return;
       if (explicitStockItems && explicitStockItems.length > 0) {
         if (s.companyCode && targetCode && String(s.companyCode).toUpperCase().trim() !== targetCode) return;
       } else if (s.companyCode || s.companyId) {
         if (!matchCo(s.companyId, s.companyCode)) return;
       }
-      if (s.id !== undefined) savedMap.set(String(s.id), s);
-      if (s.name) savedMap.set(String(s.name).trim().toLowerCase(), s);
+      if (s.name) savedByName.set(String(s.name).trim().toLowerCase(), s);
+      if (isSafeItemId(s.id) && !badSavedIds.has(Number(s.id))) {
+        savedBySafeId.set(String(s.id), s);
+      }
     });
 
     const effectiveStock = (Array.isArray(explicitStockItems) && explicitStockItems.length > 0)
@@ -514,9 +533,12 @@ export default function PurchasePOSListView({
       }
       return true;
     });
+    const badStockIds = getConflictingItemIds(scopedStockItems);
 
     const built: POSPurchaseItem[] = scopedStockItems.map((si, idx) => {
-      const saved = savedMap.get(String(si.id)) || savedMap.get((si.name || '').trim().toLowerCase()) || {};
+      const siNameLower = (si.name || '').trim().toLowerCase();
+      const safeLookup = isSafeItemId(si.id) && !badStockIds.has(Number(si.id)) ? savedBySafeId.get(String(si.id)) : undefined;
+      const saved = (siNameLower ? savedByName.get(siNameLower) : undefined) || safeLookup || {};
       const { purchasePrice, newPurchasePrice } = resolvePurchasePrices(si);
       const liveStock = calculateLiveStock(si);
 
@@ -591,17 +613,21 @@ export default function PurchasePOSListView({
     });
 
     // 2. Also preserve any custom inserted items that were in savedData but not in stockItems
-    (savedData || []).forEach(s => {
+    safeSavedData.forEach(s => {
       if (!s) return;
       if (explicitStockItems && explicitStockItems.length > 0) {
         if (s.companyCode && targetCode && String(s.companyCode).toUpperCase().trim() !== targetCode) return;
       } else if (s.companyCode || s.companyId) {
         if (!matchCo(s.companyId, s.companyCode)) return;
       }
-      const alreadyIncluded = built.some(b => b.id === s.id || b.name.trim().toLowerCase() === (s.name || '').trim().toLowerCase());
+      const sNameLower = (s.name || '').trim().toLowerCase();
+      const alreadyIncluded = built.some(b =>
+        b.name.trim().toLowerCase() === sNameLower ||
+        (isSafeItemId(s.id) && !badSavedIds.has(Number(s.id)) && b.id === s.id)
+      );
       if (!alreadyIncluded && s.name) {
         built.push({
-          id: s.id || Date.now(),
+          id: isSafeItemId(s.id) ? s.id : nextSafeNumericId(built),
           sNo: built.length + 1,
           name: s.name,
           purchasePrice: Number(s.purchasePrice) || 0,
@@ -642,7 +668,7 @@ export default function PurchasePOSListView({
       });
     }
 
-    return syncLooseItemsAlphabeticalKeys(dedupedBuilt);
+    return syncLooseItemsAlphabeticalKeys(healItemIdsAndBarcodes(dedupedBuilt));
   }, [stockItems, companyId, companyCode, calculateLiveStock, resolvePurchasePrices]);
 
   // 4. Initial and company-change load from LocalStorage and Database API
@@ -882,7 +908,7 @@ export default function PurchasePOSListView({
 
   // 7. Insert new product row
   const handleInsertRow = () => {
-    const newId = Date.now();
+    const newId = nextSafeNumericId(items);
     const existingBarcodes = items.map(i => i.barcode);
     const newBarcode = generateNextUniqueBarcode(existingBarcodes);
 
@@ -1206,7 +1232,7 @@ export default function PurchasePOSListView({
     const prev = itemsRef.current || [];
     const existingBarcodes = new Set(prev.map(i => String(i.barcode || '').trim().toUpperCase()).filter(Boolean));
     const existingNames = new Set(prev.map(i => String(i.name || '').trim().toLowerCase()).filter(Boolean));
-    let nextId = prev.reduce((max, i) => Math.max(max, Number(i.id) || 0), Date.now());
+    let nextId = nextSafeNumericId(prev);
     const newRows: POSPurchaseItem[] = [];
 
     rows.forEach(r => {

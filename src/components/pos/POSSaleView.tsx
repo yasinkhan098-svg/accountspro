@@ -25,6 +25,11 @@ import { getCompanyTaxInfo, getItemTaxRate, getItemTaxName } from '@/lib/taxEngi
 import { posThermalPrintService } from '@/lib/pos/posThermalPrintService';
 import { printConfigService } from '@/lib/printConfig/printConfigService';
 import { parseScaleBarcode, findCatalogItemByScaleCode } from '@/lib/weighingScale/scaleBarcodeParser';
+import {
+  getConflictingItemIds,
+  healItemIdsAndBarcodes,
+  isSafeItemId,
+} from '@/lib/pos/uniqueItemId';
 
 interface POSSaleViewProps {
   company: any;
@@ -320,7 +325,9 @@ export default function POSSaleView({
           const ieId = Number(ie.itemId || ie.stockItemId || ie.stockItem?.id) || 0;
           const ieName = (ie.itemName || ie.stockItem?.name || '').trim().toLowerCase();
 
-          const isMatch = (ieId > 0 && targetId > 0 && ieId === targetId) ||
+          // Never let a corrupt/shared ID (>1e14) or conflicting-name ID match a different product's stock
+          const namesConflict = Boolean(ieName && targetName && ieName !== targetName);
+          const isMatch = (!namesConflict && ieId > 0 && targetId > 0 && isSafeItemId(targetId) && ieId === targetId) ||
             (ieName && targetName && ieName === targetName) ||
             (ieName && targetAlias && ieName === targetAlias) ||
             (ieName && targetBarcode && ieName === targetBarcode);
@@ -474,14 +481,36 @@ export default function POSSaleView({
       return true;
     });
 
+    const healedPosList = healItemIdsAndBarcodes(posList);
+    const badListIds = getConflictingItemIds(list);
+    const posByName = new Map<string, any>();
+    const posByUniqueBarcode = new Map<string, any>();
+    const posBySafeId = new Map<number, any>();
+    const barcodeDupCount = new Map<string, number>();
+
+    healedPosList.forEach(p => {
+      const pName = String(p?.name || '').trim().toLowerCase();
+      if (pName && !posByName.has(pName)) posByName.set(pName, p);
+      const pCode = String(p?.barcode || '').trim().toLowerCase();
+      if (pCode) barcodeDupCount.set(pCode, (barcodeDupCount.get(pCode) || 0) + 1);
+      if (isSafeItemId(p?.id) && !posBySafeId.has(Number(p.id))) posBySafeId.set(Number(p.id), p);
+    });
+    healedPosList.forEach(p => {
+      const pCode = String(p?.barcode || '').trim().toLowerCase();
+      if (pCode && barcodeDupCount.get(pCode) === 1) {
+        posByUniqueBarcode.set(pCode, p);
+      }
+    });
+
     const merged = list.map(si => {
       const targetId = Number(si.id);
       const targetName = (si.name || '').trim().toLowerCase();
-      const posMatch = posList.find(p =>
-        (targetId && Number(p.id) === targetId) ||
-        ((p.barcode || '').trim() && (p.barcode || '').trim() === (si.barcode || '').trim()) ||
-        ((p.name || '').trim().toLowerCase() === targetName)
-      );
+      const siBarcode = (si.barcode || '').trim().toLowerCase();
+      // ALWAYS prioritize exact item name match so duplicate/corrupted IDs or barcodes never mix distinct items
+      const posMatch =
+        (targetName ? posByName.get(targetName) : undefined) ||
+        (siBarcode ? posByUniqueBarcode.get(siBarcode) : undefined) ||
+        (isSafeItemId(targetId) && !badListIds.has(targetId) ? posBySafeId.get(targetId) : undefined);
 
       const resolvedUnit = resolveUnitString(si) || resolveUnitString(posMatch);
       const mrp = Number(posMatch?.mrp) > 0 ? Number(posMatch.mrp) : (Number(si.mrp) > 0 ? Number(si.mrp) : 0);
@@ -516,9 +545,13 @@ export default function POSSaleView({
       };
     });
 
-    posList.forEach(p => {
+    healedPosList.forEach(p => {
       if (!p || !p.name) return;
-      const exists = merged.some(m => m.id === p.id || m.name.trim().toLowerCase() === p.name.trim().toLowerCase());
+      const pNameLower = p.name.trim().toLowerCase();
+      const exists = merged.some(m =>
+        m.name.trim().toLowerCase() === pNameLower ||
+        (isSafeItemId(p.id) && isSafeItemId(m.id) && !badListIds.has(Number(m.id)) && Number(m.id) === Number(p.id))
+      );
       if (!exists) {
         const mrp = Number(p.mrp) || 0;
         const discountPerc = Number(p.discountPerc) || 0;
@@ -562,7 +595,7 @@ export default function POSSaleView({
       uniqueCatalog.push(it);
     }
 
-    return uniqueCatalog;
+    return healItemIdsAndBarcodes(uniqueCatalog);
   }, [stockItems, activePOSPurchaseList, company?.id, companyCode]);
 
   // Display items: Displays all catalog and Purchase POS List items with calculated live stock
@@ -832,7 +865,12 @@ export default function POSSaleView({
   const handleSelectOrScanItem = (item: any, quantity = 1) => {
     addItemToCart(item, quantity);
     setScannedActiveItems(prev => {
-      const exists = prev.find(p => p.id === item.id);
+      const targetName = String(item.name || '').trim().toLowerCase();
+      const exists = prev.find(p => {
+        const pName = String(p.name || '').trim().toLowerCase();
+        if (targetName && pName && targetName !== pName) return false;
+        return (isSafeItemId(item.id) && p.id === item.id) || (Boolean(targetName) && pName === targetName);
+      });
       if (exists) return prev;
       return [item, ...prev];
     });
@@ -1181,8 +1219,16 @@ export default function POSSaleView({
     const discPerc = Number(item.discountPerc) || 0;
     const discAmt = Number(item.discountAmt) || (mrpRate > rateWithTax ? (mrpRate - rateWithTax) : 0);
 
-    // Check if already in cart
-    const existingIdx = cart.findIndex(c => c.itemId === item.id);
+    // Check if already in cart — strictly verify item identity (never merge distinct item names/barcodes if IDs ever collided)
+    const targetNameLower = String(item.name || '').trim().toLowerCase();
+    const targetBarcodeLower = String(item.barcode || item.sku || '').trim().toLowerCase();
+    const existingIdx = cart.findIndex(c => {
+      const cNameLower = String(c.name || '').trim().toLowerCase();
+      const cBarcodeLower = String(c.barcode || '').trim().toLowerCase();
+      if (targetNameLower && cNameLower && targetNameLower !== cNameLower) return false;
+      if (targetBarcodeLower && cBarcodeLower && targetBarcodeLower !== cBarcodeLower) return false;
+      return (isSafeItemId(item.id) && c.itemId === item.id) || (Boolean(targetNameLower) && cNameLower === targetNameLower);
+    });
     if (existingIdx >= 0) {
       const existing = cart[existingIdx];
       const newQty = existing.qty + quantity;
