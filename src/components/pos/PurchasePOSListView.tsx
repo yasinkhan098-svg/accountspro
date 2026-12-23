@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { generateBarcodeSvg, generateNextUniqueBarcode, printBarcodeLabels, BarcodeLabelData, BarcodePrintLayout } from '@/lib/pos/barcodeGenerator';
+import { generateBarcodeSvg, generateNextUniqueBarcode, BarcodeLabelData, BarcodePrintLayout } from '@/lib/pos/barcodeGenerator';
+import { BarcodePrintPreviewModal } from '@/components/pos/BarcodePrintPreviewModal';
 import { companyDataFolderService } from '@/lib/companyDataFolderService';
 import { ExportWeighingScaleModal } from '@/components/weighingScale/ExportWeighingScaleModal';
 import { SendToScaleModal } from '@/components/weighingScale/SendToScaleModal';
@@ -133,6 +134,13 @@ export default function PurchasePOSListView({
   const [printLayout, setPrintLayout] = useState<BarcodePrintLayout>('a4_40_up');
   const [showBulkPrintModal, setShowBulkPrintModal] = useState(false);
   const [bulkPrintLayout, setBulkPrintLayout] = useState<BarcodePrintLayout>('a4_40_up');
+  const [previewJob, setPreviewJob] = useState<{
+    labels: BarcodeLabelData[];
+    layout: BarcodePrintLayout;
+    title: string;
+    source: 'single' | 'bulk';
+    singleItem?: POSPurchaseItem;
+  } | null>(null);
   const [variantModalItem, setVariantModalItem] = useState<POSPurchaseItem | null>(null);
   const [variantInputText, setVariantInputText] = useState<string>('');
   const [isClothesVariantMode, setIsClothesVariantMode] = useState<boolean>(false);
@@ -1226,7 +1234,11 @@ export default function PurchasePOSListView({
         e.preventDefault();
         handleManualSave();
       } else if (e.key === 'Escape') {
-        if (showCompanySwitchModal) {
+        if (previewJob) {
+          e.preventDefault();
+          e.stopPropagation();
+          setPreviewJob(null);
+        } else if (showCompanySwitchModal) {
           e.preventDefault();
           e.stopPropagation();
           setShowCompanySwitchModal(false);
@@ -1271,7 +1283,7 @@ export default function PurchasePOSListView({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [items, variantModalItem, printModalItem, showBulkPrintModal, showCompanySwitchModal, showClothesMatrixModal, showShoesMatrixModal, searchQuery, onBack]);
+  }, [items, previewJob, variantModalItem, printModalItem, showBulkPrintModal, showCompanySwitchModal, showClothesMatrixModal, showShoesMatrixModal, searchQuery, onBack]);
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -2980,22 +2992,24 @@ export default function PurchasePOSListView({
                   onChange={e => setPrintLayout(e.target.value as any)}
                   style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1.5px solid #0284c7', fontSize: 12, fontWeight: 600, background: '#f0f9ff' }}
                 >
-                  <option value="a4_40_up">📄 A4 Sticker Sheet (40 Stickers per sheet / 4 Cols × 10 Rows - 50mm × 25mm)</option>
-                  <option value="a4_24_up">📄 A4 Sticker Sheet (24 Stickers per sheet / 3 Cols × 8 Rows - 65mm × 34mm)</option>
-                  <option value="roll_50x25">🏷️ Thermal Barcode Roll Printer (50mm × 25mm / 2&quot; × 1&quot; Single Sticker Roll)</option>
-                  <option value="roll_38x25">🏷️ Thermal Barcode Roll Printer (38mm × 25mm / 1.5&quot; × 1&quot; Single Sticker Roll)</option>
-                  <option value="garment_50x38">👕 Garment Tag Sticker Roll (50mm × 38mm / 2&quot; × 1.5&quot; Size &amp; Color Label)</option>
+                  <option value="a4_40_up">📄 A4 Sticker Sheet (40 Stickers per sheet / 4 Cols × 10 Rows - 48.5mm × 25.4mm)</option>
+                  <option value="a4_24_up">📄 A4 Sticker Sheet (24 Stickers per sheet / 3 Cols × 8 Rows - 64mm × 33.8mm)</option>
+                  <option value="roll_50x25">🏷️ Retail Barcode Sticker (50mm × 25mm / 2&quot; × 1&quot; Roll)</option>
+                  <option value="roll_40x25">🏷️ Medium Barcode Sticker (40mm × 25mm / 1.6&quot; × 1&quot; Roll)</option>
+                  <option value="roll_38x25">🏷️ Small Barcode Sticker (38mm × 25mm / 1.5&quot; × 1&quot; Roll)</option>
+                  <option value="garment_50x38">👕 Garment Tag Sticker (50mm × 38mm / 2&quot; × 1.5&quot; Size &amp; Color Label)</option>
                   <option value="garment_hangtag_40x60">🔖 Garment Vertical Hang-Tag (40mm × 60mm Boutique Price Tag)</option>
-                  <option value="shoebox_75x50">👟 Shoebox Sticker Roll (75mm × 50mm / 3&quot; × 2&quot; Footwear Box Tag)</option>
+                  <option value="shoebox_75x50">👟 Shoebox Sticker (75mm × 50mm / 3&quot; × 2&quot; Footwear Box Tag)</option>
                 </select>
                 <div style={{ fontSize: 11, color: '#0369a1', marginTop: 4, fontWeight: 600 }}>
-                  {printLayout === 'a4_40_up' && `💡 A4 sheet par 40 stickers aate hain. Aapke ${printCount} stickers 1 hi A4 page par fit honge.`}
-                  {printLayout === 'a4_24_up' && `💡 A4 sheet par 24 bade stickers aate hain. Aapke ${printCount} stickers 1 hi A4 page par fit honge.`}
-                  {printLayout === 'roll_50x25' && `💡 Barcode roll printer par exact 50mm × 25mm sticker feed hoga (No blank margins).`}
-                  {printLayout === 'roll_38x25' && `💡 Barcode roll printer par exact 38mm × 25mm sticker feed hoga (No blank margins).`}
-                  {printLayout === 'garment_50x38' && `👕 Clothes Garment Sticker (50mm × 38mm) Size, Color, Fit/Material aur SKU ke saath print hoga.`}
-                  {printLayout === 'garment_hangtag_40x60' && `🔖 Clothes Vertical Hang-Tag (40mm × 60mm) top punch hole aur full apparel detail ke saath print hoga.`}
-                  {printLayout === 'shoebox_75x50' && `👟 Footwear Shoebox Sticker (75mm × 50mm) Size UK/EU/CM, Color, Closure, Material & Net Qty: 1 Pair ke saath print hoga.`}
+                  {printLayout === 'a4_40_up' && `💡 Standard 48.5×25.4mm size — Preview me aap A4/A5/Letter/Legal ya Barcode Roll choose kar payenge.`}
+                  {printLayout === 'a4_24_up' && `💡 Large 64×33.8mm size — Preview me aap A4/A5/Letter/Legal sheet par stickers count dekh sakte hain.`}
+                  {printLayout === 'roll_50x25' && `💡 50mm × 25mm sticker — Preview me A4/other paper ya Barcode Printer Roll dono choose kar sakte hain.`}
+                  {printLayout === 'roll_40x25' && `💡 40mm × 25mm medium sticker — Preview me sheet paper ya Barcode Printer Roll choose karein.`}
+                  {printLayout === 'roll_38x25' && `💡 38mm × 25mm compact sticker — Preview me sheet paper ya Barcode Printer Roll choose karein.`}
+                  {printLayout === 'garment_50x38' && `👕 Clothes Garment Sticker (50mm × 38mm) — Preview me A4 (21/sheet) ya Barcode Roll choose karein.`}
+                  {printLayout === 'garment_hangtag_40x60' && `🔖 Clothes Vertical Hang-Tag (40mm × 60mm) — Preview me A4 (16/sheet) ya Roll choose karein.`}
+                  {printLayout === 'shoebox_75x50' && `👟 Footwear Shoebox Sticker (75mm × 50mm) — Preview me A4 (10/sheet) ya Roll choose karein.`}
                 </div>
               </div>
             </div>
@@ -3010,7 +3024,7 @@ export default function PurchasePOSListView({
               </button>
               <button
                 onClick={() => {
-                  printBarcodeLabels([{
+                  const jobLabels: BarcodeLabelData[] = [{
                     companyName: company?.name || 'STORE',
                     productName: printModalItem.name,
                     barcode: printModalItem.barcode,
@@ -3021,13 +3035,20 @@ export default function PurchasePOSListView({
                     clothesMeta: printModalItem.clothesMeta,
                     shoesMeta: printModalItem.shoesMeta,
                     count: printCount,
-                  }], printLayout);
+                  }];
+                  setPreviewJob({
+                    labels: jobLabels,
+                    layout: printLayout,
+                    title: `Print Preview: ${printModalItem.name} (${printCount} Label${printCount === 1 ? '' : 's'})`,
+                    source: 'single',
+                    singleItem: printModalItem,
+                  });
                   setPrintModalItem(null);
                 }}
                 className="pos-touch-btn"
                 style={{ padding: '7px 18px', borderRadius: 6, border: 'none', background: '#7c3aed', color: '#ffffff', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}
               >
-                🖨️ Print {printCount} Label(s)
+                👁️ Preview &amp; Choose Printer ({printCount} Label{printCount === 1 ? '' : 's'})
               </button>
             </div>
           </div>
@@ -3052,22 +3073,24 @@ export default function PurchasePOSListView({
                 onChange={e => setBulkPrintLayout(e.target.value as any)}
                 style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1.5px solid #7c3aed', fontSize: 13, fontWeight: 600, background: '#faf5ff' }}
               >
-                <option value="a4_40_up">📄 A4 Sticker Sheet (40 Stickers per sheet / 4 Cols × 10 Rows - 50mm × 25mm)</option>
-                <option value="a4_24_up">📄 A4 Sticker Sheet (24 Stickers per sheet / 3 Cols × 8 Rows - 65mm × 34mm)</option>
-                <option value="roll_50x25">🏷️ Thermal Barcode Roll Printer (50mm × 25mm / 2&quot; × 1&quot; Single Sticker Roll)</option>
-                <option value="roll_38x25">🏷️ Thermal Barcode Roll Printer (38mm × 25mm / 1.5&quot; × 1&quot; Single Sticker Roll)</option>
-                <option value="garment_50x38">👕 Garment Tag Sticker Roll (50mm × 38mm / 2&quot; × 1.5&quot; Size &amp; Color Label)</option>
+                <option value="a4_40_up">📄 A4 Sticker Sheet (40 Stickers per sheet / 4 Cols × 10 Rows - 48.5mm × 25.4mm)</option>
+                <option value="a4_24_up">📄 A4 Sticker Sheet (24 Stickers per sheet / 3 Cols × 8 Rows - 64mm × 33.8mm)</option>
+                <option value="roll_50x25">🏷️ Retail Barcode Sticker (50mm × 25mm / 2&quot; × 1&quot; Roll)</option>
+                <option value="roll_40x25">🏷️ Medium Barcode Sticker (40mm × 25mm / 1.6&quot; × 1&quot; Roll)</option>
+                <option value="roll_38x25">🏷️ Small Barcode Sticker (38mm × 25mm / 1.5&quot; × 1&quot; Roll)</option>
+                <option value="garment_50x38">👕 Garment Tag Sticker (50mm × 38mm / 2&quot; × 1.5&quot; Size &amp; Color Label)</option>
                 <option value="garment_hangtag_40x60">🔖 Garment Vertical Hang-Tag (40mm × 60mm Boutique Price Tag)</option>
-                <option value="shoebox_75x50">👟 Shoebox Sticker Roll (75mm × 50mm / 3&quot; × 2&quot; Footwear Box Tag)</option>
+                <option value="shoebox_75x50">👟 Shoebox Sticker (75mm × 50mm / 3&quot; × 2&quot; Footwear Box Tag)</option>
               </select>
               <div style={{ fontSize: 11, color: '#6b21a8', marginTop: 4, fontWeight: 600 }}>
-                {bulkPrintLayout === 'a4_40_up' && `💡 A4 sheet par 40 stickers aate hain. ${items.length} products ke liye ~${Math.ceil(items.length / 40)} sheet(s) use hongi.`}
-                {bulkPrintLayout === 'a4_24_up' && `💡 A4 sheet par 24 stickers aate hain. ${items.length} products ke liye ~${Math.ceil(items.length / 24)} sheet(s) use hongi.`}
-                {bulkPrintLayout === 'roll_50x25' && `💡 Dedicated barcode printer par continuous 50mm × 25mm roll stickers print honge.`}
-                {bulkPrintLayout === 'roll_38x25' && `💡 Dedicated barcode printer par continuous 38mm × 25mm roll stickers print honge.`}
-                {bulkPrintLayout === 'garment_50x38' && `👕 Clothes Garment Sticker (50mm × 38mm) Size, Color, Fit/Material aur SKU ke saath print honge.`}
-                {bulkPrintLayout === 'garment_hangtag_40x60' && `🔖 Clothes Vertical Hang-Tag (40mm × 60mm) boutique format me print honge.`}
-                {bulkPrintLayout === 'shoebox_75x50' && `👟 Footwear Shoebox Sticker (75mm × 50mm) format me print honge.`}
+                {bulkPrintLayout === 'a4_40_up' && `💡 Standard 48.5×25.4mm size — Preview me aap A4 (~${Math.ceil(items.length / 40)} sheet) ya roll choose kar sakte hain.`}
+                {bulkPrintLayout === 'a4_24_up' && `💡 Large 64×33.8mm size — Preview me aap A4 (~${Math.ceil(items.length / 24)} sheet) ya roll choose kar sakte hain.`}
+                {bulkPrintLayout === 'roll_50x25' && `💡 50mm × 25mm sticker — Preview me Barcode Roll ya A4/Letter sheet select karein.`}
+                {bulkPrintLayout === 'roll_40x25' && `💡 40mm × 25mm medium sticker — Preview me Barcode Roll ya sheet paper select karein.`}
+                {bulkPrintLayout === 'roll_38x25' && `💡 38mm × 25mm compact sticker — Preview me Barcode Roll ya sheet paper select karein.`}
+                {bulkPrintLayout === 'garment_50x38' && `👕 Clothes Garment Sticker (50mm × 38mm) — Preview me Barcode Roll ya A4 sheet select karein.`}
+                {bulkPrintLayout === 'garment_hangtag_40x60' && `🔖 Clothes Vertical Hang-Tag (40mm × 60mm) — Preview me Barcode Roll ya A4 sheet select karein.`}
+                {bulkPrintLayout === 'shoebox_75x50' && `👟 Footwear Shoebox Sticker (75mm × 50mm) — Preview me Barcode Roll ya A4 sheet select karein.`}
               </div>
             </div>
 
@@ -3093,13 +3116,18 @@ export default function PurchasePOSListView({
                     shoesMeta: it.shoesMeta,
                     count: 1,
                   }));
-                  printBarcodeLabels(bulkData, bulkPrintLayout);
+                  setPreviewJob({
+                    labels: bulkData,
+                    layout: bulkPrintLayout,
+                    title: `Bulk Print Preview: All ${items.length} Products`,
+                    source: 'bulk',
+                  });
                   setShowBulkPrintModal(false);
                 }}
                 className="pos-touch-btn"
                 style={{ padding: '7px 18px', borderRadius: 6, border: 'none', background: '#7c3aed', color: '#ffffff', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}
               >
-                🖨️ Generate & Print ({items.length} Labels)
+                👁️ Preview &amp; Choose Printer ({items.length} Labels)
               </button>
             </div>
           </div>
@@ -3327,6 +3355,24 @@ export default function PurchasePOSListView({
           existingBarcodes={items.map(i => i.barcode).filter(Boolean)}
           onClose={() => setShowShoesMatrixModal(false)}
           onAddItemsToPosList={handleBulkAddShoesItems}
+        />
+      )}
+
+      {/* Full-Sheet / Thermal Roll Barcode Print Preview & Printer Setup Studio */}
+      {previewJob && (
+        <BarcodePrintPreviewModal
+          labels={previewJob.labels}
+          initialLayout={previewJob.layout}
+          title={previewJob.title}
+          onClose={() => setPreviewJob(null)}
+          onBackToSetup={() => {
+            if (previewJob.source === 'single' && previewJob.singleItem) {
+              setPrintModalItem(previewJob.singleItem);
+            } else if (previewJob.source === 'bulk') {
+              setShowBulkPrintModal(true);
+            }
+            setPreviewJob(null);
+          }}
         />
       )}
 
