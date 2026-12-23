@@ -645,6 +645,60 @@ const safeParseJSON = (val: any): any => {
 
 const isGenericAc = (s?: string) => !s || ['sales a/c', 'sales a/c.', 'sales ac', 'sales', 'purchase a/c', 'purchase a/c.', 'purchase ac', 'purchase', 'cash', 'cash-in-hand'].includes(s.trim().toLowerCase());
 
+const isTaxOrGstLedger = (s?: string) => {
+  const lower = (s || '').trim().toLowerCase();
+  if (!lower) return false;
+  return (
+    lower.includes('gst payable') ||
+    lower.includes('vat payable') ||
+    lower.includes('tax payable') ||
+    lower.includes('input cgst') ||
+    lower.includes('input sgst') ||
+    lower.includes('input igst') ||
+    lower === 'cgst' ||
+    lower === 'sgst' ||
+    lower === 'igst' ||
+    lower === 'vat'
+  );
+};
+
+const resolveAlterVoucherPartyName = (vObj: any, voucherTypeStr: string): string => {
+  if (!vObj) return '';
+  if (voucherTypeStr === 'Payment') {
+    const crEnt = vObj.entries?.find((e: any) => e.entryType === 'Cr');
+    if (crEnt && (crEnt.ledger?.name || crEnt.ledgerName)) {
+      return crEnt.ledger?.name || crEnt.ledgerName;
+    }
+  }
+  if (voucherTypeStr === 'Receipt' || voucherTypeStr === 'Contra') {
+    const drEnt = vObj.entries?.find((e: any) => e.entryType === 'Dr');
+    if (drEnt && (drEnt.ledger?.name || drEnt.ledgerName)) {
+      return drEnt.ledger?.name || drEnt.ledgerName;
+    }
+  }
+  if (vObj.partyName && !isGenericAc(vObj.partyName)) return vObj.partyName;
+  if (vObj.partyDetails?.buyerName && !isGenericAc(vObj.partyDetails.buyerName)) return vObj.partyDetails.buyerName;
+
+  const expectedPartySide = (voucherTypeStr === 'Purchase' || voucherTypeStr === 'Credit Note') ? 'Cr' : 'Dr';
+  const isCandidateParty = (e: any) => {
+    const name = (e.ledger?.name || e.ledgerName || '').trim();
+    return Boolean(name) && !isGenericAc(name) && !isTaxOrGstLedger(name) && name.toLowerCase() !== 'round off';
+  };
+  const sidePartyEnt = vObj.entries?.find((e: any) => e.entryType === expectedPartySide && isCandidateParty(e));
+  if (sidePartyEnt) return sidePartyEnt.ledger?.name || sidePartyEnt.ledgerName;
+
+  if (
+    vObj.isCash ||
+    String(vObj.partyName || '').trim().toLowerCase() === 'cash' ||
+    vObj.entries?.some((e: any) => e.entryType === expectedPartySide && String(e.ledger?.name || e.ledgerName || '').trim().toLowerCase() === 'cash')
+  ) {
+    return String(vObj.partyName || '').trim().toLowerCase() === 'cash' ? vObj.partyName : 'Cash';
+  }
+
+  const anyPartyEnt = vObj.entries?.find(isCandidateParty);
+  return anyPartyEnt?.ledger?.name || anyPartyEnt?.ledgerName || vObj.partyName || '';
+};
+
 function getVoucherPartyDisplayName(v: Voucher | null | undefined): string {
   if (!v) return '-';
 
@@ -685,7 +739,7 @@ function getVoucherPartyDisplayName(v: Voucher | null | undefined): string {
   // 6. Check entries for any non-generic, non-tax, non-roundoff ledger
   const partyEnt = (v.entries || []).find((e: any) => {
     const name = e.ledgerName || (e as any).ledger?.name || '';
-    return !isGenericAc(name) && !name.includes('GST Payable') && name !== 'Round Off';
+    return !isGenericAc(name) && !isTaxOrGstLedger(name) && name.trim().toLowerCase() !== 'round off';
   });
   if (partyEnt) return partyEnt.ledgerName || (partyEnt as any).ledger?.name || '';
 
@@ -11386,30 +11440,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
     }
   }, [currentDate, activeAlterItem]);
 
-  const [partyName, setPartyName] = useState(() => {
-    if (!activeAlterItem) return '';
-    if (activeVoucher === 'Payment') {
-      // In Payment, Account is ALWAYS the Bank or Cash account (the Cr entry)
-      const crEnt = activeAlterItem.entries?.find((e: any) => e.entryType === 'Cr');
-      if (crEnt && (crEnt.ledger?.name || crEnt.ledgerName)) {
-        return crEnt.ledger?.name || crEnt.ledgerName;
-      }
-    }
-    if (activeVoucher === 'Receipt' || activeVoucher === 'Contra') {
-      // In Receipt & Contra, Account is ALWAYS the Bank or Cash account (the Dr entry)
-      const drEnt = activeAlterItem.entries?.find((e: any) => e.entryType === 'Dr');
-      if (drEnt && (drEnt.ledger?.name || drEnt.ledgerName)) {
-        return drEnt.ledger?.name || drEnt.ledgerName;
-      }
-    }
-    if (activeAlterItem.partyName && !isGenericAc(activeAlterItem.partyName)) return activeAlterItem.partyName;
-    if (activeAlterItem.partyDetails?.buyerName && !isGenericAc(activeAlterItem.partyDetails.buyerName)) return activeAlterItem.partyDetails.buyerName;
-    const partyEnt = activeAlterItem.entries?.find((e: any) => {
-      const name = e.ledger?.name || e.ledgerName || '';
-      return !isGenericAc(name);
-    });
-    return partyEnt?.ledger?.name || partyEnt?.ledgerName || activeAlterItem.partyName || '';
-  });
+  const [partyName, setPartyName] = useState(() => resolveAlterVoucherPartyName(activeAlterItem, activeVoucher));
   const [partyBalance, setPartyBalance] = useState<number | null>(null);
   const [refNo, setRefNo] = useState(activeAlterItem?.refNo || '');
   const [supplierInvNo, setSupplierInvNo] = useState(activeAlterItem?.partyDetails?.supplierInvNo || '');
@@ -11428,11 +11459,21 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
   );
   const [additionalLedgers, setAdditionalLedgers] = useState<AccountEntry[]>(() => {
     if (activeAlterItem?.entries?.length > 0) {
-      const salesPurchaseLedger = isPurchaseSide ? 'Purchase A/c' : 'Sales A/c';
+      const resolvedPartyLower = resolveAlterVoucherPartyName(activeAlterItem, activeVoucher).trim().toLowerCase();
+      const salesPurchaseLower = isPurchaseSide ? 'purchase a/c' : 'sales a/c';
       return activeAlterItem.entries
         .filter((e: any) => {
-          const lname = e.ledger?.name || e.ledgerName;
-          return lname !== activeAlterItem.partyName && lname !== salesPurchaseLedger && !lname.includes('GST Payable') && lname !== 'Round Off';
+          const lname = (e.ledger?.name || e.ledgerName || '').trim();
+          const lnameLower = lname.toLowerCase();
+          return (
+            Boolean(lname) &&
+            lnameLower !== resolvedPartyLower &&
+            lnameLower !== salesPurchaseLower &&
+            lnameLower !== 'sales a/c' &&
+            lnameLower !== 'purchase a/c' &&
+            !isTaxOrGstLedger(lname) &&
+            lnameLower !== 'round off'
+          );
         })
         .map((e: any) => ({
           ledgerId: e.ledgerId,
@@ -11786,30 +11827,7 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
     }
 
     if (activeAlterItem) {
-      let pName = activeAlterItem.partyName;
-      if (activeVoucher === 'Payment') {
-        // In Payment, Account is ALWAYS the Bank or Cash account (the Cr entry)
-        const crEnt = activeAlterItem.entries?.find((e: any) => e.entryType === 'Cr');
-        if (crEnt && (crEnt.ledger?.name || crEnt.ledgerName)) {
-          pName = crEnt.ledger?.name || crEnt.ledgerName;
-        }
-      } else if (activeVoucher === 'Receipt' || activeVoucher === 'Contra') {
-        // In Receipt & Contra, Account is ALWAYS the Bank or Cash account (the Dr entry)
-        const drEnt = activeAlterItem.entries?.find((e: any) => e.entryType === 'Dr');
-        if (drEnt && (drEnt.ledger?.name || drEnt.ledgerName)) {
-          pName = drEnt.ledger?.name || drEnt.ledgerName;
-        }
-      } else if (isGenericAc(pName)) {
-        if (activeAlterItem.partyDetails?.buyerName && !isGenericAc(activeAlterItem.partyDetails.buyerName)) {
-          pName = activeAlterItem.partyDetails.buyerName;
-        } else {
-          const partyEnt = activeAlterItem.entries?.find((e: any) => {
-            const name = e.ledger?.name || e.ledgerName || '';
-            return !isGenericAc(name);
-          });
-          if (partyEnt) pName = partyEnt.ledger?.name || partyEnt.ledgerName || pName;
-        }
-      }
+      const pName = resolveAlterVoucherPartyName(activeAlterItem, activeVoucher);
       setPartyName(pName);
       let headerAccountName = (pName || '').trim().toLowerCase();
       const filteredEntries = (activeAlterItem.entries || [])
@@ -11865,13 +11883,18 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
 
       // setAccEntries filtered above
 
+      const pNameLower = (pName || '').trim().toLowerCase();
       const addl = activeAlterItem.entries?.filter((e: any) => {
-        const lname = e.ledgerName || e.ledger?.name || '';
-        return lname !== pName &&
-          lname !== 'Sales A/c' &&
-          lname !== 'Purchase A/c' &&
-          !lname.includes('GST Payable') &&
-          e.amount > 0;
+        const lname = (e.ledgerName || e.ledger?.name || '').trim();
+        const lnameLower = lname.toLowerCase();
+        return (
+          Boolean(lname) &&
+          lnameLower !== pNameLower &&
+          lnameLower !== 'sales a/c' &&
+          lnameLower !== 'purchase a/c' &&
+          !isTaxOrGstLedger(lname) &&
+          (Number(e.amount) || 0) > 0
+        );
       }).map((a: any) => ({
         ledgerId: a.ledgerId || a.ledger?.id || 0,
         ledgerName: a.ledgerName || a.ledger?.name || '',
