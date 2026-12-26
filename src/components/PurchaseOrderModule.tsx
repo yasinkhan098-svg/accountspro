@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { companyDataFolderService } from "@/lib/companyDataFolderService";
+import { authClient } from "@/lib/auth-client";
 
 export interface POItem {
   id?: number;
@@ -363,40 +364,27 @@ export function PurchaseOrderForm({
     if (ledgers && ledgers.length > 0) setLiveLedgers(ledgers);
   }, [ledgers]);
 
-  // Direct fetch fallback for stock items & ledgers (both company and general)
+  // Direct fetch for stock items & ledgers strictly scoped to active company with auth
   useEffect(() => {
     const fetchMasters = async () => {
+      if (!company?.id) return;
+      const token = authClient.getToken();
+      const authHeaders = token ? { Authorization: `Bearer ${token}` } : undefined;
       try {
-        const itemUrl = company?.id ? `/api/stock-items?companyId=${company.id}` : `/api/stock-items`;
-        const res = await fetch(itemUrl);
+        const res = await fetch(`/api/stock-items?companyId=${company.id}`, { headers: authHeaders });
         const d = await res.json();
-        if (d.success && Array.isArray(d.items) && d.items.length > 0) {
+        if (d.success && Array.isArray(d.items)) {
           setLiveStockItems(d.items);
-        } else {
-          // Fallback to fetch all stock items
-          const rAll = await fetch('/api/stock-items');
-          const dAll = await rAll.json();
-          if (dAll.success && Array.isArray(dAll.items) && dAll.items.length > 0) {
-            setLiveStockItems(dAll.items);
-          }
         }
       } catch (e) {
         console.error("Failed to load stock items:", e);
       }
 
       try {
-        const ledgerUrl = company?.id ? `/api/ledgers?companyId=${company.id}` : `/api/ledgers`;
-        const res = await fetch(ledgerUrl);
+        const res = await fetch(`/api/ledgers?companyId=${company.id}`, { headers: authHeaders });
         const d = await res.json();
-        if (d.success && Array.isArray(d.ledgers) && d.ledgers.length > 0) {
+        if (d.success && Array.isArray(d.ledgers)) {
           setLiveLedgers(d.ledgers);
-        } else {
-          // Fallback to fetch all ledgers
-          const rAll = await fetch('/api/ledgers');
-          const dAll = await rAll.json();
-          if (dAll.success && Array.isArray(dAll.ledgers) && dAll.ledgers.length > 0) {
-            setLiveLedgers(dAll.ledgers);
-          }
         }
       } catch (e) {
         console.error("Failed to load ledgers:", e);
@@ -596,9 +584,13 @@ export function PurchaseOrderForm({
     if (!company?.id) return;
     setQuickItemCreating(true);
     try {
+      const token = authClient.getToken();
       const res = await fetch("/api/stock-items", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           name: quickItemName.trim(),
           hsnCode: quickItemHsn.trim(),
@@ -2628,7 +2620,10 @@ export function PurchaseOrderRegister({
         setPOs(localPOs);
         return;
       }
-      const res = await fetch(`/api/purchase-orders?companyId=${company.id}`);
+      const token = authClient.getToken();
+      const res = await fetch(`/api/purchase-orders?companyId=${company.id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       const data = await res.json();
       if (data.success) setPOs(data.purchaseOrders || []);
     } finally {
@@ -2663,9 +2658,13 @@ export function PurchaseOrderRegister({
         });
         return;
       }
+      const token = authClient.getToken();
       await fetch('/api/purchase-orders', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ id })
       });
       setPOs((p) => p.filter((po) => po.id !== id));
@@ -3563,10 +3562,14 @@ export function PurchaseOrderModule({
       return;
     }
     // ONLINE: Save to server
+    const token = authClient.getToken();
     const method = poData.id ? 'PUT' : 'POST';
     const res = await fetch('/api/purchase-orders', {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(poData)
     });
     const data = await res.json();

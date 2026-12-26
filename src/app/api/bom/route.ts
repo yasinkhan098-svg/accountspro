@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ensureStockItemHsnColumns } from '@/lib/ensureStockItemColumns';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 // ============================================================
 // BOM (Bill of Materials) API
@@ -130,6 +132,9 @@ export async function GET(req: Request) {
       const journal = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM "ManufacturingJournal" WHERE "id" = ?`, parseInt(id)
       );
+      if (!journal || journal.length === 0) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+      const auth = await requireAuthorizedCompany(req, journal[0].companyId, true);
+      if (!auth.ok) return auth.response;
       const rawMaterials = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM "MJRawMaterial" WHERE "journalId" = ? ORDER BY "seq"`, parseInt(id)
       );
@@ -140,6 +145,8 @@ export async function GET(req: Request) {
     }
 
     if (type === 'journals' && companyId) {
+      const auth = await requireAuthorizedCompany(req, companyId, true);
+      if (!auth.ok) return auth.response;
       const journals = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM "ManufacturingJournal" WHERE "companyId" = ? ORDER BY "date" DESC, "id" DESC`,
         parseInt(companyId)
@@ -151,6 +158,9 @@ export async function GET(req: Request) {
       const bom = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM "BOM" WHERE "id" = ?`, parseInt(id)
       );
+      if (!bom || bom.length === 0) return NextResponse.json({ success: false, error: 'Not found' }, { status: 404 });
+      const auth = await requireAuthorizedCompany(req, bom[0].companyId, true);
+      if (!auth.ok) return auth.response;
       const items = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM "BOMItem" WHERE "bomId" = ? ORDER BY "seq"`, parseInt(id)
       );
@@ -158,6 +168,8 @@ export async function GET(req: Request) {
     }
 
     if (companyId) {
+      const auth = await requireAuthorizedCompany(req, companyId, true);
+      if (!auth.ok) return auth.response;
       const boms = await prisma.$queryRawUnsafe<any[]>(
         `SELECT * FROM "BOM" WHERE "companyId" = ? ORDER BY "name"`,
         parseInt(companyId)
@@ -178,6 +190,11 @@ export async function POST(req: Request) {
   await ensureBOMTables();
   const body = await req.json();
   const { saveType } = body;
+
+  const auth = await requireAuthorizedCompany(req, body?.companyId, true);
+  if (!auth.ok) return auth.response;
+  const quotaRes = await checkOnlineWriteQuota(auth.user, body);
+  if (quotaRes) return quotaRes;
 
   try {
     // --- Save BOM Template ---
@@ -393,6 +410,13 @@ export async function PUT(req: Request) {
 
   try {
     if (saveType === 'bom' && id) {
+      const existingBom = await prisma.$queryRawUnsafe<any[]>(`SELECT "companyId" FROM "BOM" WHERE "id" = ?`, parseInt(id));
+      if (!existingBom || existingBom.length === 0) return NextResponse.json({ success: false, error: 'BOM not found' }, { status: 404 });
+      const auth = await requireAuthorizedCompany(req, existingBom[0].companyId, true);
+      if (!auth.ok) return auth.response;
+      const quotaRes = await checkOnlineWriteQuota(auth.user, body);
+      if (quotaRes) return quotaRes;
+
       const { companyId, name, finishedItemId, finishedItemName, outputQty, outputUnit, narration, items } = body;
 
       // Check duplicate name but skip current record
@@ -443,6 +467,9 @@ export async function DELETE(req: Request) {
   try {
     if (type === 'journal') {
       const mj = await prisma.$queryRawUnsafe<any[]>(`SELECT * FROM "ManufacturingJournal" WHERE "id"=?`, parseInt(id));
+      if (!mj || !mj[0]) return NextResponse.json({ success: false, error: 'Journal not found' }, { status: 404 });
+      const auth = await requireAuthorizedCompany(req, mj[0].companyId, true);
+      if (!auth.ok) return auth.response;
       if (mj && mj[0]) {
         try {
           const vch = await prisma.voucher.findFirst({
@@ -461,6 +488,10 @@ export async function DELETE(req: Request) {
       await prisma.$executeRawUnsafe(`DELETE FROM "MJDirectExpense" WHERE "journalId"=?`, parseInt(id));
       await prisma.$executeRawUnsafe(`DELETE FROM "ManufacturingJournal" WHERE "id"=?`, parseInt(id));
     } else {
+      const bomRow = await prisma.$queryRawUnsafe<any[]>(`SELECT "companyId" FROM "BOM" WHERE "id"=?`, parseInt(id));
+      if (!bomRow || !bomRow[0]) return NextResponse.json({ success: false, error: 'BOM not found' }, { status: 404 });
+      const auth = await requireAuthorizedCompany(req, bomRow[0].companyId, true);
+      if (!auth.ok) return auth.response;
       await prisma.$executeRawUnsafe(`DELETE FROM "BOMItem" WHERE "bomId"=?`, parseInt(id));
       await prisma.$executeRawUnsafe(`DELETE FROM "BOM" WHERE "id"=?`, parseInt(id));
     }

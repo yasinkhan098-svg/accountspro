@@ -18,6 +18,7 @@ import {
   Copy,
   Check
 } from 'lucide-react';
+import { authClient } from '@/lib/auth-client';
 
 interface AuditTrailItem {
   id: number;
@@ -84,7 +85,10 @@ export default function AuditTrailView({ company, onBack }: AuditTrailViewProps)
       if (search) params.set('search', search);
       if (filterAction && filterAction !== 'ALL') params.set('filterAction', filterAction);
 
-      const res = await fetch(`/api/audit-trail?${params.toString()}`);
+      const token = authClient.getToken();
+      const res = await fetch(`/api/audit-trail?${params.toString()}`, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
+      });
       const json = await res.json();
       if (json.success) {
         setLogs(json.data || []);
@@ -108,7 +112,10 @@ export default function AuditTrailView({ company, onBack }: AuditTrailViewProps)
     if (!companyId) return;
     setVerification(prev => ({ ...prev, isVerifying: true }));
     try {
-      const res = await fetch(`/api/audit-trail?companyId=${companyId}&mode=verify`);
+      const token = authClient.getToken();
+      const res = await fetch(`/api/audit-trail?companyId=${companyId}&mode=verify`, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
+      });
       const json = await res.json();
       if (json.success && json.verification) {
         setVerification({

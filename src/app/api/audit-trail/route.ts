@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyAuditChain, ensureAuditTrailTable } from '@/lib/auditTrail';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,8 @@ export async function GET(req: Request) {
     if (isNaN(companyId) || companyId <= 0) {
       return NextResponse.json({ success: false, error: 'Invalid companyId' }, { status: 400 });
     }
+    const auth = await requireAuthorizedCompany(req, companyId, true);
+    if (!auth.ok) return auth.response;
 
     // 1. VERIFICATION MODE
     if (mode === 'verify') {

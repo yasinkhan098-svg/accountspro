@@ -8,6 +8,7 @@ import { SendToScaleModal } from '@/components/weighingScale/SendToScaleModal';
 import { syncLooseItemsAlphabeticalKeys } from '@/lib/weighingScale/scaleAutoSorter';
 import { resolveUnitString } from '@/lib/unitResolver';
 import { permissionGuard } from '@/lib/permissionGuard';
+import { authClient } from '@/lib/auth-client';
 import {
   ClothesMeta,
   GARMENT_COLOR_OPTIONS,
@@ -314,9 +315,13 @@ export default function PurchasePOSListView({
 
       // B. Save to Database API /api/pos/purchase-list (both online Turso DB + offline JSON)
       try {
+        const token = authClient.getToken();
         await fetch('/api/pos/purchase-list', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             companyId: companyId,
             companyCode: companyCode,
@@ -745,7 +750,10 @@ export default function PurchasePOSListView({
       }
       // Fallback to API if folder not found
       const fetchApiUrl = `/api/pos/purchase-list?companyCode=${encodeURIComponent(companyCode)}&companyId=${companyId}`;
-      fetch(fetchApiUrl)
+      const token = authClient.getToken();
+      fetch(fetchApiUrl, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
+      })
         .then(res => res.json())
         .then(data => {
           if (data.success && Array.isArray(data.items)) {

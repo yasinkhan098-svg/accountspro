@@ -1,5 +1,7 @@
-﻿import { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 const normalizeDate = (d: any): Date => {
   if (!d) return new Date();
@@ -38,6 +40,8 @@ export async function GET(req:Request){
     const poNumber=searchParams.get('poNumber');
     const id=searchParams.get('id');
     if(!companyId) return NextResponse.json({success:false,error:'Missing companyId'},{status:400});
+    const auth=await requireAuthorizedCompany(req,companyId,true);
+    if(!auth.ok) return auth.response;
     const cid=parseInt(companyId);
     if(id){
       const po=await prisma.purchaseOrder.findFirst({where:{id:parseInt(id),companyId:cid},include:{items:{orderBy:{slNo:'asc'}}}});
@@ -59,6 +63,10 @@ export async function POST(req:Request){
     const data=await req.json();
     const {companyId,poNumber,poDate,amendmentNo,amendmentDate,internalIndentNo,internalIndentDate,yourQuotationNo,vendorCode,vendorName,vendorAddress,vendorGstin,currency,termsOfDelivery,termsOfPayment,contactPurchaseRep,pan,gstin,iecNo,invoiceFromName,invoiceFromAddress,invoiceFromGstin,deliverToName,deliverToAddress,deliverToGstin,specificTerms,enableTnC,totalValue,grossAmount,narration,preparedBy,approvedBy,financeCheck,items=[]}=data;
     if(!companyId||!poNumber||!vendorName) return NextResponse.json({success:false,error:'Missing required fields'},{status:400});
+    const auth=await requireAuthorizedCompany(req,companyId,true);
+    if(!auth.ok) return auth.response;
+    const quotaRes=await checkOnlineWriteQuota(auth.user,data);
+    if(quotaRes) return quotaRes;
     const cid=parseInt(String(companyId));
     const po=await prisma.purchaseOrder.create({
       data:{
@@ -95,6 +103,12 @@ export async function PUT(req:Request){
     const data=await req.json();
     const {id,poNumber,poDate,amendmentNo,amendmentDate,internalIndentNo,internalIndentDate,yourQuotationNo,vendorCode,vendorName,vendorAddress,vendorGstin,currency,termsOfDelivery,termsOfPayment,contactPurchaseRep,pan,gstin,iecNo,invoiceFromName,invoiceFromAddress,invoiceFromGstin,deliverToName,deliverToAddress,deliverToGstin,specificTerms,enableTnC,totalValue,grossAmount,narration,preparedBy,approvedBy,financeCheck,items=[]}=data;
     if(!id) return NextResponse.json({success:false,error:'Missing PO ID'},{status:400});
+    const existingPo=await prisma.purchaseOrder.findUnique({where:{id:parseInt(id)}});
+    if(!existingPo) return NextResponse.json({success:false,error:'PO not found'},{status:404});
+    const auth=await requireAuthorizedCompany(req,existingPo.companyId,true);
+    if(!auth.ok) return auth.response;
+    const quotaRes=await checkOnlineWriteQuota(auth.user,data);
+    if(quotaRes) return quotaRes;
     await prisma.purchaseOrderItem.deleteMany({where:{purchaseOrderId:parseInt(id)}});
     const po=await prisma.purchaseOrder.update({
       where:{id:parseInt(id)},
@@ -136,6 +150,8 @@ export async function PATCH(req:Request){
     if(!poId||!receivedItems) return NextResponse.json({success:false,error:'Missing poId or receivedItems'},{status:400});
     const po=await prisma.purchaseOrder.findFirst({where:{id:parseInt(poId)},include:{items:true}});
     if(!po) return NextResponse.json({success:false,error:'PO not found'},{status:404});
+    const auth=await requireAuthorizedCompany(req,po.companyId,true);
+    if(!auth.ok) return auth.response;
     for(const received of receivedItems){
       const poItem=po.items.find(i=>i.description.toLowerCase().trim()===String(received.description||'').toLowerCase().trim());
       if(!poItem) continue;
@@ -157,6 +173,10 @@ export async function DELETE(req:Request){
   try{
     const data=await req.json();
     if(!data.id) return NextResponse.json({success:false,error:'Missing PO ID'},{status:400});
+    const existingPo=await prisma.purchaseOrder.findUnique({where:{id:parseInt(data.id)}});
+    if(!existingPo) return NextResponse.json({success:false,error:'PO not found'},{status:404});
+    const auth=await requireAuthorizedCompany(req,existingPo.companyId,true);
+    if(!auth.ok) return auth.response;
     await prisma.purchaseOrder.delete({where:{id:parseInt(data.id)}});
     return NextResponse.json({success:true});
   }catch(err:any){return NextResponse.json({success:false,error:err.message},{status:500});}

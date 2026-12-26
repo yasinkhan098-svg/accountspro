@@ -17,10 +17,11 @@ export async function POST(req: Request) {
     const cleanKey = licenseKey.toUpperCase().trim();
     console.log('[AUTH_LICENSE_LOGIN_REQUEST]', { email: cleanEmail, licenseKey: cleanKey });
 
-    // 1. Admin Master Bypass
+    // 1. Admin Master Bypass (MUST match valid Admin key AND allowed Admin email)
     const adminEmail = (process.env.ADMIN_EMAIL || "admin@ledgerx.com").toLowerCase().trim();
+    const validAdminKey = cleanKey === 'LX-ADMIN-MASTER-2027' || cleanKey.startsWith('LX-ADMIN');
     if (
-      (cleanKey === 'LX-ADMIN-MASTER-2027' || cleanKey.startsWith('LX-ADMIN')) ||
+      validAdminKey &&
       (cleanEmail === adminEmail || cleanEmail === "admin@demo.com" || cleanEmail === "yasin.khan098@gmail.com")
     ) {
       const adminToken = "admin_" + crypto.randomBytes(32).toString("hex");

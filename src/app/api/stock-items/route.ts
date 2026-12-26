@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { ensureStockItemHsnColumns } from '@/lib/ensureStockItemColumns';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 const extractUnitString = (data: any, fallback = 'Nos'): string => {
   if (typeof data?.unit === 'string' && data.unit.trim()) return data.unit.trim();
@@ -31,6 +33,12 @@ export async function POST(req: Request) {
     const data = await req.json();
     const cid = data.companyId ? parseInt(data.companyId) : 0;
     const uId = data.unitId ? parseInt(data.unitId) : 0;
+
+    const auth = await requireAuthorizedCompany(req, cid, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
 
     if (!data.name || String(data.name).trim() === "") {
       return NextResponse.json({ success: false, error: "Stock Item Name is required" }, { status: 400 });
@@ -102,6 +110,16 @@ export async function PUT(req: Request) {
     await ensureStockItemHsnColumns();
     const { id, ...data } = await req.json();
     if (!id) throw new Error("Item ID is required");
+
+    const existingForAuth = await prisma.stockItem.findUnique({ where: { id: parseInt(id) } });
+    if (!existingForAuth) {
+      return NextResponse.json({ success: false, error: "Stock Item not found" }, { status: 404 });
+    }
+    const auth = await requireAuthorizedCompany(req, existingForAuth.companyId, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
     
     const cid = data.companyId ? parseInt(data.companyId) : undefined;
     const uId = data.unitId !== undefined ? parseInt(data.unitId) : undefined;
@@ -199,6 +217,9 @@ export async function GET(req: Request) {
     const purchaseRate = searchParams.get('purchaseRate');
     const stockItemId = searchParams.get('stockItemId');
 
+    const auth = await requireAuthorizedCompany(req, companyId, true);
+    if (!auth.ok) return auth.response;
+
     // --- Fetch last purchase rate for a specific stock item ---
     if (purchaseRate === '1' && stockItemId && companyId) {
       const itemId = parseInt(stockItemId);
@@ -226,9 +247,9 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: true, rate: item?.openingRate ?? 0, fallback: true });
     }
 
-    // --- Default: list all stock items ---
+    // --- Default: list all stock items strictly for authorized company ---
     const rawItems = await prisma.stockItem.findMany({
-      where: companyId ? { companyId: parseInt(companyId) } : undefined,
+      where: { companyId: parseInt(companyId!, 10) },
       include: { unit: true }
     });
     const items = rawItems.map(it => {
@@ -254,6 +275,12 @@ export async function DELETE(req: Request) {
     await ensureStockItemHsnColumns();
     const data = await req.json();
     if (!data.id) throw new Error("Item ID is required");
+    const existingForAuth = await prisma.stockItem.findUnique({ where: { id: parseInt(data.id) } });
+    if (!existingForAuth) {
+      return NextResponse.json({ success: false, error: "Stock Item not found" }, { status: 404 });
+    }
+    const auth = await requireAuthorizedCompany(req, existingForAuth.companyId, true);
+    if (!auth.ok) return auth.response;
     await prisma.stockItem.delete({
       where: { id: parseInt(data.id) }
     });

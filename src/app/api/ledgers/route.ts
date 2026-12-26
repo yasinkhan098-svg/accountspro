@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 const normalizeLedger = (l: any) => ({
   ...l,
@@ -32,6 +34,11 @@ export async function POST(req: Request) {
   try {
     const data = await req.json();
     const cid = data.companyId ? parseInt(data.companyId) : 0;
+    const auth = await requireAuthorizedCompany(req, cid, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
 
     if (!data.name || String(data.name).trim() === "") {
       return NextResponse.json({ success: false, error: "Ledger Name is required" }, { status: 400 });
@@ -88,6 +95,16 @@ export async function PUT(req: Request) {
    try {
      const data = await req.json();
      if (!data.id) throw new Error("Ledger ID is required for update.");
+
+     const existingForAuth = await prisma.ledger.findUnique({ where: { id: parseInt(data.id) } });
+     if (!existingForAuth) {
+       return NextResponse.json({ success: false, error: "Ledger not found" }, { status: 404 });
+     }
+     const auth = await requireAuthorizedCompany(req, existingForAuth.companyId, true);
+     if (!auth.ok) return auth.response;
+
+     const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+     if (quotaRes) return quotaRes;
  
      if (data.name !== undefined && String(data.name).trim() === "") {
        return NextResponse.json({ success: false, error: "Ledger Name cannot be empty" }, { status: 400 });
@@ -149,6 +166,13 @@ export async function PUT(req: Request) {
    try {
      const data = await req.json();
      if (!data.id) throw new Error("Ledger ID is required for deletion.");
+
+     const existingForAuth = await prisma.ledger.findUnique({ where: { id: parseInt(data.id) } });
+     if (!existingForAuth) {
+       return NextResponse.json({ success: false, error: "Ledger not found" }, { status: 404 });
+     }
+     const auth = await requireAuthorizedCompany(req, existingForAuth.companyId, true);
+     if (!auth.ok) return auth.response;
  
      await prisma.ledger.delete({
        where: { id: parseInt(data.id) }
@@ -165,9 +189,11 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const companyId = searchParams.get('companyId');
     const cid = companyId ? parseInt(companyId) : 0;
+    const auth = await requireAuthorizedCompany(req, cid, true);
+    if (!auth.ok) return auth.response;
 
     let rawLedgers = await prisma.ledger.findMany({
-      where: cid ? { companyId: cid } : undefined
+      where: { companyId: cid }
     });
 
     // Auto-ensure standard ledgers exist in DB for this company once and for all!

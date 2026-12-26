@@ -37,7 +37,12 @@ export async function GET(req: Request) {
 
     const filePath = path.join(process.cwd(), 'public', 'downloads', targetFilename);
 
-    if (fs.existsSync(filePath)) {
+    // Do not serve tiny un-compiled macOS placeholder DMGs (< 500 KB); redirect to GitHub Releases macOS-latest Universal signed DMG
+    const isValidLocalFile = fs.existsSync(filePath) && (
+      !targetFilename.endsWith('.dmg') || fs.statSync(filePath).size >= 500 * 1024
+    );
+
+    if (isValidLocalFile) {
       const fileBuffer = fs.readFileSync(filePath);
       let contentType = 'application/octet-stream';
       if (targetFilename.endsWith('.dmg')) {

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   scanCompanyFolders: () => ipcRenderer.invoke('scan-company-folders'),
   loadCompanyFolder: (code) => ipcRenderer.invoke('load-company-folder', code),
   saveCompanyFolder: (data) => ipcRenderer.invoke('save-company-folder', data),
+  deleteCompanyFolder: (code) => ipcRenderer.invoke('delete-company-folder', code),
   syncStatus: (status) => ipcRenderer.send('sync-status-update', status),
   onSyncTrigger: (callback) => ipcRenderer.on('trigger-sync', () => callback()),
   printDocument: (options) => ipcRenderer.invoke('print-document', options),

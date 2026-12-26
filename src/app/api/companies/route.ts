@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { ensureDashboardColumns } from '@/lib/ensureDashboardColumns';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 export async function POST(req: Request) {
   try {
@@ -10,6 +11,8 @@ export async function POST(req: Request) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const data = await req.json();
+    const quotaRes = await checkOnlineWriteQuota(user, data);
+    if (quotaRes) return quotaRes;
 
     // Duplicate check: same naam ya same GSTIN ki company usi user ke liye already exist na kare
     // Note: SQLite mein mode:'insensitive' nahi hota, isliye JS mein toLowerCase() se compare karenge
@@ -154,12 +157,15 @@ export async function PUT(req: Request) {
     const data = await req.json();
     if (!data.id) throw new Error("Company ID is required for update.");
 
-    // Admin ke liye direct update (ownership check skip)
+    const quotaRes = await checkOnlineWriteQuota(user, data);
+    if (quotaRes) return quotaRes;
+
+    // Admin ke liye direct update (ownership check skip); normal user MUST own companyId
     if (user.id !== -1) {
       const existingCompany = await prisma.company.findFirst({
         where: {
-          id: data.id,
-          OR: [{ userId: user.id }, { userId: null }]
+          id: Number(data.id),
+          userId: user.id
         }
       });
       if (!existingCompany) return NextResponse.json({ error: "Company not found or unauthorized" }, { status: 404 });
@@ -245,24 +251,10 @@ export async function DELETE(req: Request) {
 export async function GET(req: Request) {
   try {
     await ensureDashboardColumns();
-    const { searchParams } = new URL(req.url);
-    const isClient = searchParams.get('client_mode') === '1' || searchParams.get('lan_client') === '1' || searchParams.get('online_client') === '1';
-
-    // In client / role mode, allow fetching available companies for role-based terminal
-    if (isClient) {
-      const rawCompanies = await prisma.company.findMany({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-      const companies = rawCompanies.map((c, idx) => ({
-        ...c,
-        companyCode: String(10000 + idx),
-        code: String(10000 + idx),
-      }));
-      return NextResponse.json({ companies });
-    }
-
     const user = await getAuthenticatedUser(req);
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    // Admin ke liye saari companies, user ke liye unki companies
+    // Strict tenant isolation: Admin (-1) sees all companies; every customer strictly sees ONLY their own companies
     const rawCompanies = user.id === -1
       ? await prisma.company.findMany({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       : await prisma.company.findMany({ where: { userId: user.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });

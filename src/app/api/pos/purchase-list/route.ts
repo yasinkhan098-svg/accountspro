@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
+import { getAuthenticatedUser } from '@/lib/auth';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +52,9 @@ async function ensureDatabaseTable() {
     try {
       await prisma.$executeRawUnsafe(`ALTER TABLE "POSPurchaseItem" ADD COLUMN "shoesMeta" TEXT DEFAULT ''`);
     } catch (_) { }
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "POSPurchaseItem" ADD COLUMN "userId" INTEGER DEFAULT 0`);
+    } catch (_) { }
     await prisma.$executeRawUnsafe(`
       CREATE INDEX IF NOT EXISTS "idx_pos_purchase_code" ON "POSPurchaseItem" ("companyCode")
     `);
@@ -78,52 +83,64 @@ export async function GET(req: Request) {
       } catch (e) { }
     }
 
-    // Try reading from Online/Database table
+    const user = await getAuthenticatedUser(req);
+
+    // Read from Online/Database table ONLY when authenticated (strictly scoped by userId + companyId/companyCode)
     let dbItems: any[] = [];
-    try {
-      await ensureDatabaseTable();
-      const rows = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT * FROM "POSPurchaseItem" WHERE "companyCode" = ? ORDER BY "sNo" ASC, "id" ASC`,
-        code
-      );
-      if (Array.isArray(rows) && rows.length > 0) {
-        dbItems = rows.map((r: any) => {
-          let parsedVars: string[] = [];
-          try {
-            if (r.variants) parsedVars = JSON.parse(r.variants);
-          } catch (_) { }
-          let parsedClothesMeta: any = undefined;
-          try {
-            if (r.clothesMeta) parsedClothesMeta = JSON.parse(r.clothesMeta);
-          } catch (_) { }
-          let parsedShoesMeta: any = undefined;
-          try {
-            if (r.shoesMeta) parsedShoesMeta = JSON.parse(r.shoesMeta);
-          } catch (_) { }
-          return {
-            id: r.stockItemId || r.id,
-            sNo: r.sNo,
-            name: r.name,
-            purchasePrice: Number(r.purchasePrice) || 0,
-            newPurchasePrice: Number(r.newPurchasePrice) || 0,
-            expiryDate: r.expiryDate || '',
-            cessPerc: Number(r.cessPerc) || 0,
-            openingStock: Number(r.openingStock) || 0,
-            barcode: r.barcode || '',
-            mrp: Number(r.mrp) || 0,
-            discountPerc: Number(r.discountPerc) || 0,
-            discountAmt: Number(r.discountAmt) || 0,
-            retailSalePrice: Number(r.retailSalePrice) || 0,
-            unit: r.unit || 'NOS',
-            gstRate: Number(r.gstRate) || 18,
-            variants: parsedVars,
-            clothesMeta: parsedClothesMeta,
-            shoesMeta: parsedShoesMeta,
-          };
-        });
+    if (user) {
+      try {
+        await ensureDatabaseTable();
+        const uid = Number(user.id) || 0;
+        const rows = uid === -1
+          ? await prisma.$queryRawUnsafe<any[]>(
+              `SELECT * FROM "POSPurchaseItem" WHERE "companyCode" = ? ORDER BY "sNo" ASC, "id" ASC`,
+              code
+            )
+          : await prisma.$queryRawUnsafe<any[]>(
+              companyId > 0
+                ? `SELECT * FROM "POSPurchaseItem" WHERE "companyCode" = ? AND ("userId" = ? OR "companyId" = ?) ORDER BY "sNo" ASC, "id" ASC`
+                : `SELECT * FROM "POSPurchaseItem" WHERE "companyCode" = ? AND "userId" = ? ORDER BY "sNo" ASC, "id" ASC`,
+              ...(companyId > 0 ? [code, uid, companyId] : [code, uid])
+            );
+        if (Array.isArray(rows) && rows.length > 0) {
+          dbItems = rows.map((r: any) => {
+            let parsedVars: string[] = [];
+            try {
+              if (r.variants) parsedVars = JSON.parse(r.variants);
+            } catch (_) { }
+            let parsedClothesMeta: any = undefined;
+            try {
+              if (r.clothesMeta) parsedClothesMeta = JSON.parse(r.clothesMeta);
+            } catch (_) { }
+            let parsedShoesMeta: any = undefined;
+            try {
+              if (r.shoesMeta) parsedShoesMeta = JSON.parse(r.shoesMeta);
+            } catch (_) { }
+            return {
+              id: r.stockItemId || r.id,
+              sNo: r.sNo,
+              name: r.name,
+              purchasePrice: Number(r.purchasePrice) || 0,
+              newPurchasePrice: Number(r.newPurchasePrice) || 0,
+              expiryDate: r.expiryDate || '',
+              cessPerc: Number(r.cessPerc) || 0,
+              openingStock: Number(r.openingStock) || 0,
+              barcode: r.barcode || '',
+              mrp: Number(r.mrp) || 0,
+              discountPerc: Number(r.discountPerc) || 0,
+              discountAmt: Number(r.discountAmt) || 0,
+              retailSalePrice: Number(r.retailSalePrice) || 0,
+              unit: r.unit || 'NOS',
+              gstRate: Number(r.gstRate) || 18,
+              variants: parsedVars,
+              clothesMeta: parsedClothesMeta,
+              shoesMeta: parsedShoesMeta,
+            };
+          });
+        }
+      } catch (dbErr) {
+        // Database read failure fallback to diskItems
       }
-    } catch (dbErr) {
-      // Database read failure fallback to diskItems
     }
 
     // Priority: DB items if present, otherwise disk items
@@ -197,51 +214,65 @@ export async function POST(req: Request) {
       console.warn("Local disk file write failed (non-fatal):", fileErr);
     }
 
-    // 2. ONLINE DATABASE STORAGE: Upsert into POSPurchaseItem table
-    try {
-      await ensureDatabaseTable();
-      // Clear existing records for this companyCode and replace with fresh list
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM "POSPurchaseItem" WHERE "companyCode" = ?`,
-        targetCode
-      );
+    // 2. ONLINE DATABASE STORAGE: Upsert into POSPurchaseItem table ONLY if authenticated + within 10 MB quota
+    const user = await getAuthenticatedUser(req);
+    if (user) {
+      const uid = Number(user.id) || 0;
+      const quotaRes = await checkOnlineWriteQuota(user, itemsList);
+      if (quotaRes) return quotaRes;
 
-      for (let i = 0; i < itemsList.length; i++) {
-        const item = itemsList[i];
-        const sNo = item.sNo !== undefined ? item.sNo : (i + 1);
-        const name = String(item.name || '').trim();
-        const purchasePrice = Number(item.purchasePrice) || 0;
-        const newPurchasePrice = Number(item.newPurchasePrice) || 0;
-        const expiryDate = String(item.expiryDate || '');
-        const cessPerc = Number(item.cessPerc) || 0;
-        const openingStock = Number(item.openingStock) || 0;
-        const barcode = String(item.barcode || '').trim();
-        const mrp = Number(item.mrp) || 0;
-        const discountPerc = Number(item.discountPerc) || 0;
-        const discountAmt = Number(item.discountAmt) || 0;
-        const retailSalePrice = Number(item.retailSalePrice) || 0;
-        const unit = String(item.unit || 'NOS');
-        const gstRate = Number(item.gstRate) || 18;
-        const variantsJson = JSON.stringify(item.variants || []);
-        const clothesMetaJson = item.clothesMeta ? JSON.stringify(item.clothesMeta) : '';
-        const shoesMetaJson = item.shoesMeta ? JSON.stringify(item.shoesMeta) : '';
-        const stockItemId = Number(item.id) || 0;
+      try {
+        await ensureDatabaseTable();
+        // Clear existing records strictly for THIS user + companyCode
+        if (uid === -1) {
+          await prisma.$executeRawUnsafe(
+            `DELETE FROM "POSPurchaseItem" WHERE "companyCode" = ?`,
+            targetCode
+          );
+        } else {
+          await prisma.$executeRawUnsafe(
+            `DELETE FROM "POSPurchaseItem" WHERE "companyCode" = ? AND "userId" = ?`,
+            targetCode, uid
+          );
+        }
 
-        await prisma.$executeRawUnsafe(
-          `INSERT INTO "POSPurchaseItem" (
-            "companyCode", "companyId", "stockItemId", "sNo", "name",
-            "purchasePrice", "newPurchasePrice", "expiryDate", "cessPerc", "openingStock",
-            "barcode", "mrp", "discountPerc", "discountAmt", "retailSalePrice",
-            "unit", "gstRate", "variants", "clothesMeta", "shoesMeta", "updatedAt"
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
-          targetCode, cId, stockItemId, sNo, name,
-          purchasePrice, newPurchasePrice, expiryDate, cessPerc, openingStock,
-          barcode, mrp, discountPerc, discountAmt, retailSalePrice,
-          unit, gstRate, variantsJson, clothesMetaJson, shoesMetaJson
-        );
+        for (let i = 0; i < itemsList.length; i++) {
+          const item = itemsList[i];
+          const sNo = item.sNo !== undefined ? item.sNo : (i + 1);
+          const name = String(item.name || '').trim();
+          const purchasePrice = Number(item.purchasePrice) || 0;
+          const newPurchasePrice = Number(item.newPurchasePrice) || 0;
+          const expiryDate = String(item.expiryDate || '');
+          const cessPerc = Number(item.cessPerc) || 0;
+          const openingStock = Number(item.openingStock) || 0;
+          const barcode = String(item.barcode || '').trim();
+          const mrp = Number(item.mrp) || 0;
+          const discountPerc = Number(item.discountPerc) || 0;
+          const discountAmt = Number(item.discountAmt) || 0;
+          const retailSalePrice = Number(item.retailSalePrice) || 0;
+          const unit = String(item.unit || 'NOS');
+          const gstRate = Number(item.gstRate) || 18;
+          const variantsJson = JSON.stringify(item.variants || []);
+          const clothesMetaJson = item.clothesMeta ? JSON.stringify(item.clothesMeta) : '';
+          const shoesMetaJson = item.shoesMeta ? JSON.stringify(item.shoesMeta) : '';
+          const stockItemId = Number(item.id) || 0;
+
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO "POSPurchaseItem" (
+              "userId", "companyCode", "companyId", "stockItemId", "sNo", "name",
+              "purchasePrice", "newPurchasePrice", "expiryDate", "cessPerc", "openingStock",
+              "barcode", "mrp", "discountPerc", "discountAmt", "retailSalePrice",
+              "unit", "gstRate", "variants", "clothesMeta", "shoesMeta", "updatedAt"
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+            uid, targetCode, cId, stockItemId, sNo, name,
+            purchasePrice, newPurchasePrice, expiryDate, cessPerc, openingStock,
+            barcode, mrp, discountPerc, discountAmt, retailSalePrice,
+            unit, gstRate, variantsJson, clothesMetaJson, shoesMetaJson
+          );
+        }
+      } catch (dbErr) {
+        console.warn("Online database save error (non-fatal):", dbErr);
       }
-    } catch (dbErr) {
-      console.warn("Online database save error (non-fatal):", dbErr);
     }
 
     return NextResponse.json({

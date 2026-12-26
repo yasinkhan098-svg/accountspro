@@ -1855,42 +1855,34 @@ export default function App() {
         }
       } catch (err) { console.error('Failed to sync companies:', err); }
 
-      // Scan local "data" directory for Tally-style numbered folders (e.g. 10001, 10002, LX0001)
-      try {
-        const localFolders = await companyDataFolderService.scanCompanyFolders();
-        if (localFolders && localFolders.length > 0) {
-          for (const item of localFolders) {
-            const code = item.companyCode.toUpperCase();
-            const exists = currentCos.some(
-              c => String(c.companyCode || '').toUpperCase() === code ||
-                c.name?.toLowerCase().trim() === item.company.name?.toLowerCase().trim()
-            );
-            if (!exists) {
-              const localCreatedCo = {
-                ...item.company,
-                id: item.company.id || Date.now() + Math.floor(Math.random() * 1000),
-                companyCode: code,
-              };
-              currentCos.push(localCreatedCo);
+      // Scan local "data" directory ONLY in Desktop / local PC mode (never pull/upload local folders into cloud user accounts on web)
+      const isLocalDesktopHost =
+        offlineSyncService.isDesktopEnvironment() ||
+        (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
-              // 2-Way Sync: push offline-created company to cloud
-              if (navigator.onLine) {
-                try {
-                  fetch('/api/companies', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'Authorization': `Bearer ${authClient.getToken()}`
-                    },
-                    body: JSON.stringify(localCreatedCo)
-                  }).catch(() => { });
-                } catch (e) { }
+      if (isLocalDesktopHost) {
+        try {
+          const localFolders = await companyDataFolderService.scanCompanyFolders();
+          if (localFolders && localFolders.length > 0) {
+            for (const item of localFolders) {
+              const code = item.companyCode.toUpperCase();
+              const exists = currentCos.some(
+                c => String(c.companyCode || '').toUpperCase() === code ||
+                  c.name?.toLowerCase().trim() === item.company.name?.toLowerCase().trim()
+              );
+              if (!exists) {
+                const localCreatedCo = {
+                  ...item.company,
+                  id: item.company.id || Date.now() + Math.floor(Math.random() * 1000),
+                  companyCode: code,
+                };
+                currentCos.push(localCreatedCo);
               }
             }
           }
+        } catch (fErr) {
+          console.warn('Error scanning local company folders:', fErr);
         }
-      } catch (fErr) {
-        console.warn('Error scanning local company folders:', fErr);
       }
 
       if (currentCos.length > 0) {
@@ -1898,9 +1890,14 @@ export default function App() {
         if (activeCompany) {
           const match = currentCos.find((c: any) => Number(c.id) === Number(activeCompany.id) || (c.companyCode && activeCompany.companyCode && String(c.companyCode) === String(activeCompany.companyCode)));
           if (match) setActiveCompany(match);
+          else setActiveCompany(currentCos[0]);
         } else {
           setActiveCompany(currentCos[0]);
         }
+      } else if (!isLocalDesktopHost) {
+        // Fresh online Trial/Paid user with 0 companies must see an empty workspace, never cached another user's company
+        setCompanies([]);
+        setActiveCompany(null);
       }
     };
     fetchCompanies();
@@ -2332,11 +2329,12 @@ export default function App() {
     if (isAuthenticated || permissionGuard.isClientSession()) {
       const fetchCompanies = async () => {
         try {
-          const clientQuery = permissionGuard.isClientSession() ? '?client_mode=1' : '';
-          const res = await fetch(`/api/companies${clientQuery}`, {
-            headers: {
-              'Authorization': `Bearer ${authClient.getToken() || 'client_session'}`
-            }
+          const isLocalDesktopHost =
+            offlineSyncService.isDesktopEnvironment() ||
+            (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+          const token = authClient.getToken();
+          const res = await fetch(`/api/companies`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
           });
 
           if (res.status === 401) {
@@ -2378,7 +2376,11 @@ export default function App() {
               });
 
               setActiveCompany(curr => {
+                if (normalized.length === 0 && !isLocalDesktopHost) return null;
                 if (!curr && normalized.length > 0) return normalized[0];
+                if (curr && normalized.length > 0 && !normalized.some((c: any) => Number(c.id) === Number(curr.id))) {
+                  return normalized[0];
+                }
                 return curr;
               });
               return;
@@ -2386,7 +2388,11 @@ export default function App() {
           }
         } catch (err) { }
 
-        // Fallback: scan local data folders
+        // Fallback: scan local data folders ONLY on desktop / localhost
+        const isLocalDesktopHost =
+          offlineSyncService.isDesktopEnvironment() ||
+          (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+        if (!isLocalDesktopHost) return;
         try {
           const localFolders = await companyDataFolderService.scanCompanyFolders();
           if (localFolders && localFolders.length > 0) {
@@ -3555,6 +3561,11 @@ export default function App() {
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
           body: JSON.stringify({ ...v, companyId, companyCode: compCode })
         });
+        if (res.status === 413) {
+          const qData = await res.json().catch(() => ({}));
+          alert(qData.error || 'Online cloud storage limit (10 MB) reached. Please use LedgerX Desktop Offline App for unlimited local storage.');
+          throw new Error(qData.error || 'Online storage quota exceeded');
+        }
         if (res.ok) {
           const resData = await res.json();
           const vRaw = resData.voucher || resData;
@@ -12688,13 +12699,19 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
               });
             }
           } else {
-            const poRes = await fetch(`/api/purchase-orders?companyId=${activeCompany.id}&poNumber=${encodeURIComponent(poRefNo.trim())}`);
+            const token = authClient.getToken();
+            const poRes = await fetch(`/api/purchase-orders?companyId=${activeCompany.id}&poNumber=${encodeURIComponent(poRefNo.trim())}`, {
+              headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
+            });
             const poData = await poRes.json();
             if (poData.success && poData.po) {
               const receivedItems = rows.filter((r: any) => r.itemName).map((r: any) => ({ description: r.itemName, qty: r.qty }));
               await fetch('/api/purchase-orders', {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+                },
                 body: JSON.stringify({ poId: poData.po.id, receivedItems })
               });
             }
@@ -13289,7 +13306,10 @@ function VoucherEntryForm({ activeAlterItem, activeVoucher, ledgers, stockItems,
                             po = localPOs.find((p: any) => p.poNumber?.trim() === poNo) || null;
                           } catch (e) { po = null; }
                         } else {
-                          const res = await fetch(`/api/purchase-orders?companyId=${activeCompany.id}&poNumber=${encodeURIComponent(poNo)}`);
+                          const token = authClient.getToken();
+                          const res = await fetch(`/api/purchase-orders?companyId=${activeCompany.id}&poNumber=${encodeURIComponent(poNo)}`, {
+                            headers: token ? { 'Authorization': `Bearer ${token}` } : undefined,
+                          });
                           const data = await res.json();
                           if (data.success && data.po) po = data.po;
                         }

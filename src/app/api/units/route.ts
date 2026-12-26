@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 const normalizeUnit = (u: any) => ({
   ...u,
@@ -9,6 +11,13 @@ const normalizeUnit = (u: any) => ({
 export async function POST(req: Request) {
   try {
     const data = await req.json();
+    const cid = parseInt(data.companyId);
+    const auth = await requireAuthorizedCompany(req, cid, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
+
     const unit = await prisma.unit.create({
       data: {
         name: data.name,
@@ -27,8 +36,12 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const companyId = searchParams.get('companyId');
+    const cid = companyId ? parseInt(companyId, 10) : 0;
+    const auth = await requireAuthorizedCompany(req, cid, true);
+    if (!auth.ok) return auth.response;
+
     const rawUnits = await prisma.unit.findMany({
-      where: companyId ? { companyId: parseInt(companyId) } : undefined
+      where: { companyId: cid }
     });
     const units = rawUnits.map(normalizeUnit);
     return NextResponse.json({ success: true, units });
@@ -41,6 +54,13 @@ export async function PUT(req: Request) {
   try {
     const data = await req.json();
     if (!data.id) throw new Error("Unit ID is required");
+    const existing = await prisma.unit.findUnique({ where: { id: parseInt(data.id) } });
+    if (!existing) return NextResponse.json({ success: false, error: "Unit not found" }, { status: 404 });
+    const auth = await requireAuthorizedCompany(req, existing.companyId, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
     const unit = await prisma.unit.update({
       where: { id: parseInt(data.id) },
       data: {
@@ -59,6 +79,10 @@ export async function DELETE(req: Request) {
   try {
     const data = await req.json();
     if (!data.id) throw new Error("Unit ID is required");
+    const existing = await prisma.unit.findUnique({ where: { id: parseInt(data.id) } });
+    if (!existing) return NextResponse.json({ success: false, error: "Unit not found" }, { status: 404 });
+    const auth = await requireAuthorizedCompany(req, existing.companyId, true);
+    if (!auth.ok) return auth.response;
     await prisma.unit.delete({
       where: { id: parseInt(data.id) }
     });

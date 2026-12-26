@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyLicenseToken } from '@/lib/licenseEngine';
-import { enforceStorageQuota } from '@/lib/storageQuotaService';
+import { enforceStorageQuota, estimatePayloadBytes } from '@/lib/storageQuotaService';
 import { ensureStockItemHsnColumns } from '@/lib/ensureStockItemColumns';
 
 export const dynamic = 'force-dynamic';
@@ -76,10 +76,18 @@ export async function POST(req: Request) {
       });
     }
 
-    // 1C. Enforce 10 MB Cloud Storage Quota with FIFO Rolling Buffer for Web Users
+    // 1C. Enforce 10 MB Cloud Storage Quota with FIFO Rolling Refresh for Web Users
     if (userId) {
       try {
-        await enforceStorageQuota(userId);
+        const incomingBytes = estimatePayloadBytes(push);
+        const quotaRes = await enforceStorageQuota(userId, incomingBytes);
+        if (!quotaRes.allowed) {
+          return NextResponse.json({
+            success: false,
+            quotaExceeded: true,
+            error: `Online cloud storage limit (10 MB) reached. Please use LedgerX Desktop Offline App for unlimited local company storage.`,
+          }, { status: 413 });
+        }
       } catch (quotaErr) {
         console.warn('[SyncV1] Quota enforcement warning:', quotaErr);
       }
@@ -122,9 +130,12 @@ export async function POST(req: Request) {
 
     const cId = parseInt(String(companyId), 10);
 
-    // Verify company exists
+    // Verify company exists AND strictly belongs to authenticated userId
     const company = await prisma.company.findFirst({
-      where: { id: cId },
+      where: {
+        id: cId,
+        ...(userId && userId > 0 ? { userId } : {}),
+      },
     });
 
     if (!company) {

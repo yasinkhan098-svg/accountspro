@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { logAuditAction } from '@/lib/auditTrail';
+import { requireAuthorizedCompany } from '@/lib/tenantGuard';
+import { checkOnlineWriteQuota } from '@/lib/storageQuotaService';
 
 const serializeJSON = (val: any) => {
   if (!val) return null;
@@ -154,6 +156,12 @@ export async function POST(req: Request) {
     if (!companyId) return NextResponse.json({ success: false, error: "Missing companyId" }, { status: 400 });
     const cid = parseInt(String(companyId));
 
+    const auth = await requireAuthorizedCompany(req, cid, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
+
     // Use a transaction to ensure all entries and inventory movements are saved together
     const result = await prisma.$transaction(async (tx) => {
       const resolvedEntries = await resolveVoucherEntries(tx, cid, type, entries);
@@ -251,6 +259,14 @@ export async function PUT(req: Request) {
       where: { id: vid },
       include: { entries: { include: { ledger: true } } }
     });
+    if (!oldVoucher) {
+      return NextResponse.json({ success: false, error: "Voucher not found" }, { status: 404 });
+    }
+    const auth = await requireAuthorizedCompany(req, oldVoucher.companyId, true);
+    if (!auth.ok) return auth.response;
+
+    const quotaRes = await checkOnlineWriteQuota(auth.user, data);
+    if (quotaRes) return quotaRes;
 
     const result = await prisma.$transaction(async (tx) => {
       // Delete existing entries and inventoryEntries first
@@ -359,8 +375,12 @@ export async function PUT(req: Request) {
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const companyId = searchParams.get('companyId');
+  const cid = companyId ? parseInt(companyId, 10) : 0;
+  const auth = await requireAuthorizedCompany(req, cid, true);
+  if (!auth.ok) return auth.response;
+
   const vouchers = await prisma.voucher.findMany({
-    where: companyId ? { companyId: parseInt(companyId) } : undefined,
+    where: { companyId: cid },
     include: { entries: { include: { ledger: true } }, inventoryEntries: { include: { stockItem: true } } },
     orderBy: { createdAt: 'desc' }
   });
@@ -383,6 +403,11 @@ export async function DELETE(req: Request) {
       where: { id: vid },
       include: { entries: { include: { ledger: true } } }
     });
+    if (!existingVoucher) {
+      return NextResponse.json({ success: false, error: "Voucher not found" }, { status: 404 });
+    }
+    const auth = await requireAuthorizedCompany(req, existingVoucher.companyId, true);
+    if (!auth.ok) return auth.response;
 
     await prisma.voucher.delete({
       where: { id: vid }

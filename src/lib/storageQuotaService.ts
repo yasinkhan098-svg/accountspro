@@ -1,18 +1,20 @@
+import { NextResponse } from 'next/server';
 import { prisma } from './prisma';
 
 /**
  * Storage Quota Service for LedgerX Cloud Platform
- * 
- * Strict 10 MB Storage Quota per customer with FIFO rolling auto-reset:
- * - Maximum cloud space allowed per user / organization: 10 MB (10,485,760 bytes).
+ *
+ * Strict 10 MB Online Storage Quota per registered user with FIFO rolling auto-refresh:
+ * - Maximum online cloud storage per user: 10 MB (10,485,760 bytes).
+ * - Offline Desktop App stores unlimited data locally on the user's own computer.
  * - IMMUTABLE PROTECTED WHITELIST (NEVER DELETED):
- *     1. User Account credentials & status (id, email, password, plan, subscriptionExpiry).
- *     2. Software License Keys & Hardware Locks (licenseKey, DeviceActivation, machineId).
- *     3. Company identification & Dashboard access (name, dashboardToken, dashboardPin).
- * - ROLLING FIFO ZONE:
- *     Audit logs, stale sync packets, and ancient temporary records are automatically pruned
- *     on a FIFO (First-In, First-Out) basis when storage reaches 9.5 MB.
- *     New data is always accepted smoothly; total storage remains strictly within 10 MB.
+ *     1. User credentials, plan, payment status, subscriptionExpiry.
+ *     2. Software License Keys & Hardware Locks (licenseKey, DeviceActivation).
+ *     3. Company metadata & dashboard tokens.
+ * - ROLLING FIFO REFRESH ZONE (9.5 MB - 10 MB):
+ *     Automatically prunes oldest AuditTrail entries, oldest historical cloud Vouchers,
+ *     and cached dashboardSnapshots so total online usage stays under 10 MB.
+ *     If core masters/payload still exceed 10 MB, returns 413 so online DB stays protected.
  */
 
 export const MAX_USER_STORAGE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -33,14 +35,23 @@ export interface UserStorageReport {
   };
 }
 
+export function estimatePayloadBytes(payload: any): number {
+  if (!payload) return 0;
+  try {
+    return Buffer.byteLength(typeof payload === 'string' ? payload : JSON.stringify(payload), 'utf8');
+  } catch {
+    return 1024;
+  }
+}
+
 /**
- * Calculates current cloud storage usage for a given user in bytes.
+ * Calculates current online cloud storage usage for a given user in bytes.
  */
 export async function getUserStorageBytes(userId: number): Promise<UserStorageReport> {
   const uid = Number(userId);
-  if (!uid || isNaN(uid)) {
+  if (!uid || isNaN(uid) || uid <= 0) {
     return {
-      userId: 0,
+      userId: uid || 0,
       totalBytes: 0,
       maxBytes: MAX_USER_STORAGE_BYTES,
       usagePercent: 0,
@@ -53,36 +64,53 @@ export async function getUserStorageBytes(userId: number): Promise<UserStorageRe
   try {
     // 1. AuditTrail bytes
     const auditRes: any[] = await prisma.$queryRawUnsafe(`
-      SELECT COALESCE(SUM(LENGTH(COALESCE("details", '')) + LENGTH(COALESCE("narration", '')) + 200), 0) as bytes
+      SELECT COALESCE(SUM(LENGTH(COALESCE("details", '')) + LENGTH(COALESCE("narration", '')) + 220), 0) as bytes
       FROM "AuditTrail"
       WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)
     `, uid);
     const auditTrailBytes = Number(auditRes?.[0]?.bytes || 0);
 
-    // 2. Dashboard Snapshot bytes
+    // 2. Company logos + Dashboard Snapshot bytes
     const snapRes: any[] = await prisma.$queryRawUnsafe(`
-      SELECT COALESCE(SUM(LENGTH(COALESCE("dashboardSnapshot", '')) + 200), 0) as bytes
+      SELECT COALESCE(SUM(LENGTH(COALESCE("dashboardSnapshot", '')) + LENGTH(COALESCE("logo", '')) + 600), 0) as bytes
       FROM "Company"
       WHERE "userId" = ?
     `, uid);
     const snapshotBytes = Number(snapRes?.[0]?.bytes || 0);
 
-    // 3. Cloud Vouchers bytes (if any online web sync was used)
+    // 3. Cloud Vouchers + VoucherEntry + InventoryEntry bytes
     const vchRes: any[] = await prisma.$queryRawUnsafe(`
-      SELECT COALESCE(SUM(LENGTH(COALESCE("narration", '')) + LENGTH(COALESCE("partyDetails", '')) + 300), 0) as bytes
-      FROM "Voucher"
-      WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)
-    `, uid);
+      SELECT
+        COALESCE((SELECT SUM(LENGTH(COALESCE("narration", '')) + LENGTH(COALESCE("partyDetails", '')) + LENGTH(COALESCE("dispatchDetails", '')) + 320)
+          FROM "Voucher" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)), 0) +
+        COALESCE((SELECT COUNT(*) * 180 FROM "VoucherEntry"
+          WHERE "voucherId" IN (SELECT id FROM "Voucher" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?))), 0) +
+        COALESCE((SELECT COUNT(*) * 220 FROM "InventoryEntry"
+          WHERE "voucherId" IN (SELECT id FROM "Voucher" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?))), 0) as bytes
+    `, uid, uid, uid);
     const voucherBytes = Number(vchRes?.[0]?.bytes || 0);
 
-    // 4. Base master records overhead (~500 bytes per company/ledger)
+    // 4. Master records + PurchaseOrder + POSPurchaseItem bytes
+    let posBytes = 0;
+    try {
+      const posRes: any[] = await prisma.$queryRawUnsafe(`
+        SELECT COALESCE(SUM(LENGTH(COALESCE("variants", '')) + LENGTH(COALESCE("clothesMeta", '')) + LENGTH(COALESCE("shoesMeta", '')) + 350), 0) as bytes
+        FROM "POSPurchaseItem"
+        WHERE "userId" = ? OR "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)
+      `, uid, uid);
+      posBytes = Number(posRes?.[0]?.bytes || 0);
+    } catch { }
+
     const countRes: any[] = await prisma.$queryRawUnsafe(`
-      SELECT 
-        (SELECT COUNT(*) FROM "Company" WHERE "userId" = ?) * 600 +
-        (SELECT COUNT(*) FROM "Ledger" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 300 +
-        (SELECT COUNT(*) FROM "StockItem" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 300 as bytes
-    `, uid, uid, uid);
-    const otherBytes = Number(countRes?.[0]?.bytes || 0);
+      SELECT
+        (SELECT COUNT(*) FROM "Ledger" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 420 +
+        (SELECT COUNT(*) FROM "StockItem" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 450 +
+        (SELECT COUNT(*) FROM "StockGroup" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 180 +
+        (SELECT COUNT(*) FROM "Unit" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 180 +
+        (SELECT COUNT(*) FROM "PurchaseOrder" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)) * 600 +
+        (SELECT COUNT(*) FROM "PurchaseOrderItem" WHERE "purchaseOrderId" IN (SELECT id FROM "PurchaseOrder" WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?))) * 260 as bytes
+    `, uid, uid, uid, uid, uid, uid);
+    const otherBytes = Number(countRes?.[0]?.bytes || 0) + posBytes;
 
     const totalBytes = auditTrailBytes + snapshotBytes + voucherBytes + otherBytes;
     const usagePercent = Math.min(100, Math.round((totalBytes / MAX_USER_STORAGE_BYTES) * 100));
@@ -116,53 +144,73 @@ export async function getUserStorageBytes(userId: number): Promise<UserStorageRe
 }
 
 /**
- * Enforces the 10 MB Quota with FIFO circular auto-reset:
- * If user storage reaches 9.5 MB, automatically purges the oldest non-essential records
- * (e.g. oldest AuditTrail entries, oldest logs) until storage drops safely below 8 MB.
- * 
- * STRICT GUARANTEE:
- * - Never deletes User record, licenseKey, plan, deviceActivation, or dashboard tokens.
+ * Enforces the 10 MB Online Quota with FIFO circular auto-refresh:
+ * Automatically prunes oldest non-essential online logs/vouchers/snapshots
+ * when storage + incomingBytes nears/exceeds 9.5 MB - 10 MB.
+ * Never deletes User record, licenseKey, plan, deviceActivation, or companies.
  */
-export async function enforceStorageQuota(userId: number): Promise<{ pruned: boolean; freedBytes: number; currentBytes: number }> {
+export async function enforceStorageQuota(
+  userId: number,
+  incomingBytes = 0
+): Promise<{ allowed: boolean; pruned: boolean; freedBytes: number; currentBytes: number; maxBytes: number }> {
   const uid = Number(userId);
-  if (!uid || isNaN(uid)) return { pruned: false, freedBytes: 0, currentBytes: 0 };
+  if (!uid || isNaN(uid) || uid <= 0) {
+    return { allowed: true, pruned: false, freedBytes: 0, currentBytes: 0, maxBytes: MAX_USER_STORAGE_BYTES };
+  }
 
   try {
-    const report = await getUserStorageBytes(uid);
-    if (!report.isNearQuota) {
-      return { pruned: false, freedBytes: 0, currentBytes: report.totalBytes };
+    let report = await getUserStorageBytes(uid);
+    if (report.totalBytes + incomingBytes < PRUNE_TRIGGER_BYTES) {
+      return {
+        allowed: true,
+        pruned: false,
+        freedBytes: 0,
+        currentBytes: report.totalBytes + incomingBytes,
+        maxBytes: MAX_USER_STORAGE_BYTES,
+      };
     }
 
-    console.log(`[StorageQuota] User ${uid} storage is near limit (${(report.totalBytes / (1024 * 1024)).toFixed(2)} MB / 10 MB). Starting FIFO rolling purge...`);
     let freedBytes = 0;
 
-    // Step A: FIFO purge oldest AuditTrail records in batches of 250
-    try {
-      const oldestAuditIds: any[] = await prisma.$queryRawUnsafe(`
-        SELECT id, LENGTH(COALESCE("details", '')) + 200 as sz
-        FROM "AuditTrail"
-        WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)
-        ORDER BY "timestamp" ASC
-        LIMIT 300
-      `, uid);
+    // Step A: FIFO purge oldest AuditTrail entries (up to 4 passes)
+    for (let pass = 0; pass < 4; pass++) {
+      report = await getUserStorageBytes(uid);
+      if (report.totalBytes + incomingBytes < PRUNE_TRIGGER_BYTES) break;
+      try {
+        const oldestAuditIds: any[] = await prisma.$queryRawUnsafe(`
+          SELECT id, LENGTH(COALESCE("details", '')) + LENGTH(COALESCE("narration", '')) + 220 as sz
+          FROM "AuditTrail"
+          WHERE "companyId" IN (SELECT id FROM "Company" WHERE "userId" = ?)
+          ORDER BY "timestamp" ASC, "id" ASC
+          LIMIT 300
+        `, uid);
 
-      if (oldestAuditIds && oldestAuditIds.length > 0) {
-        const idsToDelete = oldestAuditIds.map(r => r.id);
-        const batchFreed = oldestAuditIds.reduce((sum, r) => sum + (Number(r.sz) || 200), 0);
-
-        await prisma.$executeRawUnsafe(`
-          DELETE FROM "AuditTrail" WHERE id IN (${idsToDelete.join(',')})
-        `);
-        freedBytes += batchFreed;
-        console.log(`[StorageQuota] Pruned ${idsToDelete.length} oldest AuditTrail entries. Freed ~${(batchFreed / 1024).toFixed(1)} KB.`);
+        if (!oldestAuditIds || oldestAuditIds.length === 0) break;
+        const idsToDelete = oldestAuditIds.map(r => Number(r.id)).filter(Boolean);
+        if (idsToDelete.length === 0) break;
+        await prisma.$executeRawUnsafe(`DELETE FROM "AuditTrail" WHERE id IN (${idsToDelete.join(',')})`);
+        freedBytes += oldestAuditIds.reduce((sum, r) => sum + (Number(r.sz) || 220), 0);
+      } catch {
+        break;
       }
-    } catch (e) {
-      console.warn('[StorageQuota] Error in AuditTrail FIFO purge:', e);
     }
 
-    // Step B: If still near limit, delete oldest cloud vouchers from ancient syncs
-    const postAuditReport = await getUserStorageBytes(uid);
-    if (postAuditReport.isNearQuota) {
+    // Step B: Clear heavy cached dashboardSnapshot JSON if still above trigger
+    report = await getUserStorageBytes(uid);
+    if (report.totalBytes + incomingBytes >= PRUNE_TRIGGER_BYTES) {
+      try {
+        await prisma.$executeRawUnsafe(
+          `UPDATE "Company" SET "dashboardSnapshot" = NULL WHERE "userId" = ?`,
+          uid
+        );
+        freedBytes += report.breakdown.snapshotBytes;
+      } catch { }
+    }
+
+    // Step C: FIFO purge oldest cloud vouchers (rolling auto-refresh) while keeping newest active history
+    for (let pass = 0; pass < 4; pass++) {
+      report = await getUserStorageBytes(uid);
+      if (report.totalBytes + incomingBytes < PRUNE_TRIGGER_BYTES) break;
       try {
         const oldestVouchers: any[] = await prisma.$queryRawUnsafe(`
           SELECT id FROM "Voucher"
@@ -171,27 +219,60 @@ export async function enforceStorageQuota(userId: number): Promise<{ pruned: boo
           LIMIT 200
         `, uid);
 
-        if (oldestVouchers && oldestVouchers.length > 0) {
-          const vchIds = oldestVouchers.map(v => v.id);
-          await prisma.$executeRawUnsafe(`DELETE FROM "VoucherEntry" WHERE "voucherId" IN (${vchIds.join(',')})`);
-          await prisma.$executeRawUnsafe(`DELETE FROM "InventoryEntry" WHERE "voucherId" IN (${vchIds.join(',')})`);
-          await prisma.$executeRawUnsafe(`DELETE FROM "Voucher" WHERE id IN (${vchIds.join(',')})`);
-          freedBytes += vchIds.length * 400;
-          console.log(`[StorageQuota] Pruned ${vchIds.length} oldest historical cloud vouchers to maintain 10 MB buffer.`);
-        }
-      } catch (e) {
-        console.warn('[StorageQuota] Error in historical voucher FIFO purge:', e);
+        if (!oldestVouchers || oldestVouchers.length === 0) break;
+        const vchIds = oldestVouchers.map(v => Number(v.id)).filter(Boolean);
+        if (vchIds.length === 0) break;
+        await prisma.$executeRawUnsafe(`DELETE FROM "VoucherEntry" WHERE "voucherId" IN (${vchIds.join(',')})`);
+        await prisma.$executeRawUnsafe(`DELETE FROM "InventoryEntry" WHERE "voucherId" IN (${vchIds.join(',')})`);
+        await prisma.$executeRawUnsafe(`DELETE FROM "Voucher" WHERE id IN (${vchIds.join(',')})`);
+        freedBytes += vchIds.length * 500;
+      } catch {
+        break;
       }
     }
 
     const finalReport = await getUserStorageBytes(uid);
+    const projectedBytes = finalReport.totalBytes + incomingBytes;
+    const allowed = projectedBytes <= MAX_USER_STORAGE_BYTES;
+
     return {
+      allowed,
       pruned: freedBytes > 0,
       freedBytes,
       currentBytes: finalReport.totalBytes,
+      maxBytes: MAX_USER_STORAGE_BYTES,
     };
   } catch (err) {
     console.error('[StorageQuota] Error in enforceStorageQuota:', err);
-    return { pruned: false, freedBytes: 0, currentBytes: 0 };
+    return { allowed: true, pruned: false, freedBytes: 0, currentBytes: 0, maxBytes: MAX_USER_STORAGE_BYTES };
   }
+}
+
+/**
+ * Enforces the 10 MB Online Storage Cap before allowing an online write.
+ * Returns null if allowed, or an HTTP 413 response if limit still exceeded after FIFO refresh.
+ */
+export async function checkOnlineWriteQuota(
+  user: any,
+  payload?: any
+): Promise<NextResponse | null> {
+  const uid = Number(user?.id);
+  if (!uid || isNaN(uid) || uid <= 0) return null; // Admin bypass
+
+  const incomingBytes = estimatePayloadBytes(payload);
+  const res = await enforceStorageQuota(uid, incomingBytes);
+  if (!res.allowed) {
+    const usedMb = (res.currentBytes / (1024 * 1024)).toFixed(2);
+    return NextResponse.json(
+      {
+        success: false,
+        quotaExceeded: true,
+        error: `Online cloud storage limit (10 MB) reached (Currently using ${usedMb} MB). Please use LedgerX Desktop Offline App for unlimited local company storage.`,
+        currentBytes: res.currentBytes,
+        maxBytes: res.maxBytes,
+      },
+      { status: 413 }
+    );
+  }
+  return null;
 }
