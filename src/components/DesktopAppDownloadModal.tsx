@@ -18,6 +18,12 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
   } : null);
   const [copied, setCopied] = useState(false);
   const [unlinkingId, setUnlinkingId] = useState<number | null>(null);
+  const [downloadStarted, setDownloadStarted] = useState<'win-zip' | 'win-exe' | 'mac' | null>(null);
+
+  const handleMarkDownload = (kind: 'win-zip' | 'win-exe' | 'mac') => {
+    setDownloadStarted(kind);
+    setTimeout(() => setDownloadStarted(prev => (prev === kind ? null : prev)), 5000);
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -119,10 +125,10 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
 
   const validUntilStr = licenseData?.subscriptionExpiry
     ? new Date(licenseData.subscriptionExpiry).toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
     : 'Lifetime / Active';
 
   return (
@@ -161,10 +167,10 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
           alignItems: 'flex-start',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <img 
-              src="/icon.png" 
-              alt="LedgerX Logo" 
-              style={{ width: 44, height: 44, borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.35)', objectFit: 'cover', flexShrink: 0 }} 
+            <img
+              src="/icon.png"
+              alt="LedgerX Logo"
+              style={{ width: 44, height: 44, borderRadius: 10, boxShadow: '0 4px 14px rgba(0,0,0,0.35)', objectFit: 'cover', flexShrink: 0 }}
             />
             <div>
               <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: -0.5 }}>
@@ -290,14 +296,15 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
                 </div>
 
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                  {/* Windows .exe Button */}
+                  {/* Windows .zip (Recommended: avoids Edge "isn't commonly downloaded" hold) */}
                   <a
-                    href={typeof window !== 'undefined' ? `/api/download/desktop-setup?os=windows&serverUrl=${encodeURIComponent(window.location.origin)}` : '/api/download/desktop-setup?os=windows'}
-                    download="LedgerX-Setup.exe"
+                    href={typeof window !== 'undefined' ? `/api/download/desktop-setup?os=windows&format=zip&serverUrl=${encodeURIComponent(window.location.origin)}` : '/api/download/desktop-setup?os=windows&format=zip'}
+                    download="LedgerX-Setup-Windows.zip"
+                    onClick={() => handleMarkDownload('win-zip')}
                     style={{
                       flex: 1,
                       minWidth: 220,
-                      background: '#16a34a',
+                      background: downloadStarted === 'win-zip' ? '#15803d' : '#16a34a',
                       color: '#ffffff',
                       textDecoration: 'none',
                       padding: '12px 18px',
@@ -314,17 +321,22 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
                   >
                     <img src="/icon-32.png" alt="LX" style={{ width: 22, height: 22, borderRadius: 4 }} />
                     <Download size={18} />
-                    <span>Download for <b>Windows (.exe)</b></span>
+                    <span>
+                      {downloadStarted === 'win-zip'
+                        ? '✓ Downloading Windows (.zip)...'
+                        : <>Download for <b>Windows (.zip)</b></>}
+                    </span>
                   </a>
 
                   {/* macOS .dmg Button */}
                   <a
                     href="/api/download/desktop-setup?os=mac"
                     download="LedgerX-Setup.dmg"
+                    onClick={() => handleMarkDownload('mac')}
                     style={{
                       flex: 1,
                       minWidth: 220,
-                      background: '#0f172a',
+                      background: downloadStarted === 'mac' ? '#1e293b' : '#0f172a',
                       color: '#ffffff',
                       textDecoration: 'none',
                       padding: '12px 18px',
@@ -340,13 +352,46 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
                     }}
                   >
                     <Download size={18} />
-                    <span>Download for <b>macOS (.dmg)</b></span>
+                    <span>
+                      {downloadStarted === 'mac'
+                        ? '✓ Downloading macOS (.dmg)...'
+                        : <>Download for <b>macOS (.dmg)</b></>}
+                    </span>
                   </a>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 11, color: '#64748b' }}>
-                  <span>&bull; Windows 10, 11 (64-bit)</span>
-                  <span>&bull; macOS 11+ (Apple Silicon M-Series & Intel)</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 10, fontSize: 11, color: '#64748b' }}>
+                  <span>
+                    &bull; Windows 10, 11 (64-bit) &nbsp;|&nbsp;{' '}
+                    <a
+                      href={typeof window !== 'undefined' ? `/api/download/desktop-setup?os=windows&serverUrl=${encodeURIComponent(window.location.origin)}` : '/api/download/desktop-setup?os=windows'}
+                      download="LedgerX-Setup.exe"
+                      onClick={() => handleMarkDownload('win-exe')}
+                      style={{ color: '#0369a1', fontWeight: 700, textDecoration: 'underline' }}
+                    >
+                      Direct .exe Installer
+                    </a>
+                  </span>
+                  <span>&bull; macOS 11+ (Apple Silicon M-Series &amp; Intel)</span>
+                </div>
+
+                {/* Browser / SmartScreen Clear Quick Tip */}
+                <div style={{
+                  marginTop: 12,
+                  padding: '9px 12px',
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 8,
+                  fontSize: 11.5,
+                  color: '#334155',
+                  lineHeight: 1.45,
+                }}>
+                  <div>
+                    <b>Windows Tip:</b> Open the downloaded <code>LedgerX-Setup-Windows.zip</code> and double-click <code>LedgerX-Setup.exe</code>. If SmartScreen shows <em>&ldquo;Windows protected your PC&rdquo;</em>, click <b>More info &rarr; Run anyway</b>.
+                  </div>
+                  <div style={{ marginTop: 3, color: '#475569' }}>
+                    <b>If using Direct .exe in Microsoft Edge:</b> If it shows <em>&ldquo;isn&apos;t commonly downloaded&rdquo;</em>, hover the download &rarr; click <b>&hellip; &rarr; Keep &rarr; Show more &rarr; Keep anyway</b> (no need to download again).
+                  </div>
                 </div>
               </div>
 

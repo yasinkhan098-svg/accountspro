@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { createZipBuffer } from '@/lib/zipBuilder';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,27 +16,36 @@ export async function GET(req: Request) {
     const wantsZip = format === 'zip' || osType.includes('zip');
 
     let targetFilename = '';
+    let exeSourceFilename = '';
+    let bundleTitle = 'LedgerX Desktop (Offline Edition)';
+
     if (clientType === 'client' || clientType === 'lan' || clientType === 'lan-client') {
+      bundleTitle = 'LedgerX LAN Client Terminal';
       if (isMac) {
         targetFilename = wantsZip ? 'LedgerX-Client-macOS.zip' : 'LedgerX-Client-Setup.dmg';
       } else {
-        targetFilename = 'LedgerX-Client-Setup.exe';
+        exeSourceFilename = 'LedgerX-Client-Setup.exe';
+        targetFilename = wantsZip ? 'LedgerX-Client-Windows.zip' : exeSourceFilename;
       }
     } else if (clientType === 'online-client' || clientType === 'online' || clientType === 'cloud') {
+      bundleTitle = 'LedgerX Online Cloud Client';
       if (isMac) {
         targetFilename = wantsZip ? 'LedgerX-Online-Client-macOS.zip' : 'LedgerX-Online-Client.dmg';
       } else {
-        targetFilename = 'LedgerX-Online-Client.exe';
+        exeSourceFilename = 'LedgerX-Online-Client.exe';
+        targetFilename = wantsZip ? 'LedgerX-Online-Client-Windows.zip' : exeSourceFilename;
       }
     } else {
       if (isMac) {
         targetFilename = wantsZip ? 'LedgerX-macOS.zip' : 'LedgerX-Setup.dmg';
       } else {
-        targetFilename = 'LedgerX-Setup.exe';
+        exeSourceFilename = 'LedgerX-Setup.exe';
+        targetFilename = wantsZip ? 'LedgerX-Setup-Windows.zip' : exeSourceFilename;
       }
     }
 
-    const filePath = path.join(process.cwd(), 'public', 'downloads', targetFilename);
+    const downloadsDir = path.join(process.cwd(), 'public', 'downloads');
+    const filePath = path.join(downloadsDir, targetFilename);
 
     // Do not serve tiny un-compiled macOS placeholder DMGs (< 500 KB); redirect to GitHub Releases macOS-latest Universal signed DMG
     const isValidLocalFile = fs.existsSync(filePath) && (
@@ -62,6 +72,35 @@ export async function GET(req: Request) {
           'Cache-Control': 'public, max-age=3600',
         },
       });
+    }
+
+    // Dynamic fallback: if Windows .zip requested and matching .exe exists locally, bundle on the fly
+    if (!isMac && wantsZip && exeSourceFilename) {
+      const exePath = path.join(downloadsDir, exeSourceFilename);
+      if (fs.existsSync(exePath)) {
+        const exeData = fs.readFileSync(exePath);
+        const readmeData = Buffer.from(
+          `${bundleTitle} - Quick Installation Guide\r\n` +
+          `=================================================\r\n` +
+          `1. Right-click this .zip folder -> Extract All (or open it).\r\n` +
+          `2. Double-click "${exeSourceFilename}" to start Setup.\r\n` +
+          `3. If Windows SmartScreen appears: click "More info" -> "Run anyway".\r\n`,
+          'utf8'
+        );
+        const zipBuffer = createZipBuffer([
+          { name: exeSourceFilename, data: exeData },
+          { name: 'README-FirstRun.txt', data: readmeData },
+        ]);
+        return new NextResponse(new Uint8Array(zipBuffer), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': `attachment; filename="${targetFilename}"`,
+            'Content-Length': zipBuffer.length.toString(),
+            'Cache-Control': 'public, max-age=3600',
+          },
+        });
+      }
     }
 
     // Fallback redirect to GitHub release mirror

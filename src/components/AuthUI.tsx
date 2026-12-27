@@ -358,8 +358,8 @@ export default function AuthUI({ onLoginSuccess }: AuthUIProps) {
             </div>
             <div className="auth-guide-body">
               <div className="auth-guide-buttons">
-                <a href="/api/download/desktop-setup?os=windows" download className="auth-guide-btn win" title="Download LedgerX for Windows (.exe)">
-                  <span>🪟</span> Windows (.exe)
+                <a href="/api/download/desktop-setup?os=windows&format=zip" download="LedgerX-Setup-Windows.zip" className="auth-guide-btn win" title="Download LedgerX for Windows (.zip — Fast, No Browser Block)">
+                  <span>🪟</span> Windows (.zip)
                 </a>
                 <a href="/api/download/desktop-setup?os=mac" download="LedgerX-Setup.dmg" className="auth-guide-btn mac" title="Download LedgerX for macOS (.dmg)">
                   <span>🍎</span> macOS (.dmg)
@@ -369,14 +369,14 @@ export default function AuthUI({ onLoginSuccess }: AuthUIProps) {
               <div className="auth-step-item">
                 <div className="auth-step-num">1</div>
                 <div className="auth-step-content">
-                  <strong>Download Installer</strong>: Choose your OS above: <code>Windows (.exe)</code> or <code>macOS (.dmg)</code>.
+                  <strong>Download Installer</strong>: Choose <code>Windows (.zip)</code> (extract &amp; run <code>LedgerX-Setup.exe</code>) or <code>macOS (.dmg)</code>. (<a href="/api/download/desktop-setup?os=windows" download="LedgerX-Setup.exe" style={{ color: '#0369a1', textDecoration: 'underline' }}>Direct .exe</a>)
                 </div>
               </div>
 
               <div className="auth-step-item">
                 <div className="auth-step-num">2</div>
                 <div className="auth-step-content">
-                  <strong>Install &amp; Launch</strong>: Run setup. On Windows select <em>"Run anyway"</em>; on macOS drag to Applications.
+                  <strong>Install &amp; Launch</strong>: On Windows if SmartScreen prompts, click <em>&quot;More info &rarr; Run anyway&quot;</em> (if using Direct .exe in Edge: <em>&hellip; &rarr; Keep &rarr; Keep anyway</em>); on macOS drag to Applications.
                 </div>
               </div>
 
@@ -615,7 +615,7 @@ export default function AuthUI({ onLoginSuccess }: AuthUIProps) {
                     setSignupData({ ...signupData, country: val });
                     try {
                       localStorage.setItem('ledgerx_detected_country', val);
-                    } catch (_) {}
+                    } catch (_) { }
                   }}
                   style={{
                     width: '100%',

@@ -30,12 +30,27 @@ jobs:
       - name: Package Windows Installer
         run: |
           & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /out:"public\downloads\LedgerX-Setup.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "electron\Installer.cs"
+          if ("${{ secrets.WINDOWS_PFX_BASE64 }}" -ne "") {
+            $pfxBytes = [Convert]::FromBase64String("${{ secrets.WINDOWS_PFX_BASE64 }}")
+            $pfxPath = "$env:RUNNER_TEMP\ledgerx-signing.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+            $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1 -ExpandProperty FullName
+            if ($signtool) {
+              Get-ChildItem "public\downloads\LedgerX-*.exe" | ForEach-Object {
+                & $signtool sign /f $pfxPath /p "${{ secrets.WINDOWS_PFX_PASSWORD }}" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+              }
+            }
+            Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+          node scripts/build-windows-zips.js
 
       - name: Upload Windows Installer Artifact
         uses: actions/upload-artifact@v4
         with:
           name: LedgerX-Windows-Setup
-          path: public/downloads/LedgerX-*.exe
+          path: |
+            public/downloads/LedgerX-*.exe
+            public/downloads/LedgerX-*-Windows.zip
 
       - name: Publish Windows Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -45,6 +60,9 @@ jobs:
             public/downloads/LedgerX-Setup.exe
             public/downloads/LedgerX-Client-Setup.exe
             public/downloads/LedgerX-Online-Client.exe
+            public/downloads/LedgerX-Setup-Windows.zip
+            public/downloads/LedgerX-Client-Windows.zip
+            public/downloads/LedgerX-Online-Client-Windows.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -58,7 +76,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: "npm"
 
       - name: Install Dependencies & Electron Tools
         run: |

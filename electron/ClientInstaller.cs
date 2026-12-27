@@ -16,8 +16,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCopyright("Copyright © 2026 AccountsPro")]
 [assembly: AssemblyTrademark("LedgerX")]
 [assembly: AssemblyCulture("")]
-[assembly: AssemblyVersion("2.5.0.0")]
-[assembly: AssemblyFileVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.6.15.0")]
+[assembly: AssemblyFileVersion("2.6.15.0")]
 [assembly: ComVisible(false)]
 
 namespace LedgerXClientSetup
