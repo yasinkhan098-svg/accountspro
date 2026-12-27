@@ -1,8 +1,20 @@
 import { prisma } from './prisma';
 
 let columnsEnsured = (global as any)._columnsEnsured || false;
+let declarationColumnsEnsured = (global as any)._declarationColumnsEnsured || false;
 
 export async function ensureDashboardColumns() {
+  if (!declarationColumnsEnsured && !(global as any)._declarationColumnsEnsured) {
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN "showDeclaration" BOOLEAN DEFAULT 1;`);
+    } catch (e) {}
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN "declarationText" TEXT;`);
+    } catch (e) {}
+    declarationColumnsEnsured = true;
+    (global as any)._declarationColumnsEnsured = true;
+  }
+
   if (columnsEnsured || (global as any)._columnsEnsured) return;
 
   try {

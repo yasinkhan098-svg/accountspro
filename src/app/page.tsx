@@ -165,6 +165,7 @@ interface Company {
   registrationType?: string; bankName?: string; bankHolderName?: string; accountName?: string; accountNo?: string; iban?: string; branch?: string; ifsc?: string; swift?: string; swiftCode?: string; upiId?: string;
   financialYearStart?: string; booksBeginFrom?: string; securityControl?: boolean; password?: string;
   showMobile?: boolean; showEmail?: boolean; showWebsite?: boolean;
+  showDeclaration?: boolean; declarationText?: string;
   logo?: string; showLogo?: boolean; pinCode?: string;
   showDiscount?: boolean;
   companyCode?: string;
@@ -7275,6 +7276,13 @@ function CompanyCreationForm({ activeAlterItem, onSave, onDelete, companies, onC
   const [showMob, setShowMob] = useState(activeAlterItem?.showMobile ?? true);
   const [showEmail, setShowEmail] = useState(activeAlterItem?.showEmail ?? true);
   const [showWeb, setShowWeb] = useState(activeAlterItem?.showWebsite ?? true);
+  const DEFAULT_DECLARATION_TEXT = 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
+  const [showDeclaration, setShowDeclaration] = useState<boolean>(activeAlterItem?.showDeclaration ?? true);
+  const [declarationText, setDeclarationText] = useState<string>(
+    activeAlterItem?.declarationText !== undefined && activeAlterItem?.declarationText !== null
+      ? String(activeAlterItem.declarationText)
+      : DEFAULT_DECLARATION_TEXT
+  );
   const [logo, setLogo] = useState(activeAlterItem?.logo || null);
   const [showLogo, setShowLogo] = useState(activeAlterItem?.showLogo ?? false);
 
@@ -7650,8 +7658,48 @@ function CompanyCreationForm({ activeAlterItem, onSave, onDelete, companies, onC
             </div>
           </div>
         </div>
+
+        {currentTaxInfo.isIndiaGst && (
+          <>
+            <div className="form-section-title">Declaration (Print Footer)</div>
+            <div className="form-row">
+              <label style={{ width: 160 }}>Enable Declaration</label><span className="colon">:</span>
+              <select
+                id="c-show-declaration"
+                className="form-input"
+                style={{ width: 140, fontWeight: 'bold', color: showDeclaration ? '#15803d' : '#b91c1c' }}
+                value={showDeclaration ? 'Yes' : 'No'}
+                onChange={e => setShowDeclaration(e.target.value === 'Yes')}
+              >
+                <option value="Yes">Enable (Yes)</option>
+                <option value="No">Disable (No)</option>
+              </select>
+            </div>
+            <div className="form-row" style={{ alignItems: 'flex-start', marginBottom: 46 }}>
+              <label style={{ width: 160 }}>Declaration Text</label><span className="colon">:</span>
+              <textarea
+                id="c-declaration-text"
+                className="form-input"
+                rows={3}
+                disabled={!showDeclaration}
+                value={declarationText}
+                onChange={e => setDeclarationText(e.target.value)}
+                placeholder="Enter declaration text to print at bottom of invoice..."
+                style={{
+                  width: 320,
+                  height: 62,
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                  background: showDeclaration ? '#fff' : '#f1f5f9',
+                  color: showDeclaration ? '#111' : '#94a3b8',
+                  opacity: showDeclaration ? 1 : 0.75,
+                }}
+              />
+            </div>
+          </>
+        )}
       </div>
-      <div style={{ flex: 1, borderLeft: '1px solid #eee', padding: 20, background: '#f9f9f9' }}>
+      <div style={{ flex: 1, borderLeft: '1px solid #eee', padding: '20px 20px 64px 20px', background: '#f9f9f9' }}>
         <div className="form-section-title" style={{ marginTop: 0 }}>Financial Year Details</div>
         <div className="form-row"><label style={{ width: 220 }}>Financial year begins from</label><span className="colon">:</span><input id="c-fy-start" type="text" className="form-input" style={{ width: 120 }} defaultValue={activeAlterItem?.financialYearStart || "1-Apr-2026"} /></div>
         <div className="form-row"><label style={{ width: 220 }}>Books beginning from</label><span className="colon">:</span><input id="c-books-start" type="text" className="form-input" style={{ width: 120 }} defaultValue={activeAlterItem?.booksBeginFrom || "1-Apr-2026"} /></div>
@@ -7878,6 +7926,8 @@ function CompanyCreationForm({ activeAlterItem, onSave, onDelete, companies, onC
                 showMobile: showMob,
                 showEmail: showEmail,
                 showWebsite: showWeb,
+                showDeclaration: taxInfo.isIndiaGst ? showDeclaration : (activeAlterItem?.showDeclaration ?? true),
+                declarationText: taxInfo.isIndiaGst ? declarationText : (activeAlterItem?.declarationText || ''),
                 logo: logo,
                 showLogo: showLogo,
               };
@@ -19470,10 +19520,17 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
 
             {/* DECLARATION & BANK DETAILS & AUTHORISED SIGNATORY */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', alignItems: 'end', marginTop: 'auto' }}>
-              <div style={{ padding: `${spx(6)}px ${spx(6)}px ${spx(5)}px`, fontSize: spx(8.8), fontWeight: 400, lineHeight: 1.35 }}>
-                <div style={{ textDecoration: 'underline', marginBottom: spx(2) }}>Declaration</div>
-                <div>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</div>
-              </div>
+              {compObj?.showDeclaration !== false ? (
+                <div style={{ padding: `${spx(6)}px ${spx(6)}px ${spx(5)}px`, fontSize: spx(8.8), fontWeight: 400, lineHeight: 1.35 }}>
+                  <div style={{ textDecoration: 'underline', marginBottom: spx(2) }}>Declaration</div>
+                  <div style={{ whiteSpace: 'pre-wrap' }}>
+                    {(compObj?.declarationText && String(compObj.declarationText).trim()) ||
+                      'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'}
+                  </div>
+                </div>
+              ) : (
+                <div />
+              )}
 
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ padding: `${spx(4)}px ${spx(6)}px`, fontSize: spx(9), fontWeight: 400, lineHeight: 1.32 }}>
@@ -19869,10 +19926,15 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 <div style={{ fontSize: 9, color: '#888', fontStyle: 'italic' }}>Bank details not configured in company.</div>
               )
             )}
-            <div style={{ fontSize: 8, marginTop: 10 }}>
-              <u>Declaration:</u><br />
-              We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
-            </div>
+            {(!companyTaxInfo.isIndiaGst || company?.showDeclaration !== false) && (
+              <div style={{ fontSize: 8, marginTop: 10 }}>
+                <u>Declaration:</u><br />
+                <span style={{ whiteSpace: 'pre-wrap' }}>
+                  {(companyTaxInfo.isIndiaGst && company?.declarationText && String(company.declarationText).trim()) ||
+                    'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'}
+                </span>
+              </div>
+            )}
           </div>
           <div style={{ padding: '10px', textAlign: 'right', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             {isPurchaseType && company?.gstin && (
@@ -20216,6 +20278,13 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             </div>
           </div>
         </div>
+
+        {companyTaxInfo.isIndiaGst && currentCompany?.showDeclaration !== false && currentCompany?.declarationText && String(currentCompany.declarationText).trim() && (
+          <div style={{ padding: '6px 10px', fontSize: 9.5, lineHeight: 1.35, borderBottom: '1px solid #000' }}>
+            <div style={{ textDecoration: 'underline', marginBottom: 2 }}>Declaration</div>
+            <div style={{ whiteSpace: 'pre-wrap' }}>{currentCompany.declarationText}</div>
+          </div>
+        )}
 
       </div>
     );

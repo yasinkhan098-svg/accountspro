@@ -45,6 +45,8 @@ export async function POST(req: Request) {
         showMobile: data.showMobile ?? true,
         showEmail: data.showEmail ?? true,
         showWebsite: data.showWebsite ?? true,
+        showDeclaration: data.showDeclaration ?? true,
+        declarationText: data.declarationText !== undefined ? String(data.declarationText || '') : null,
         logo: data.logo || null,
         showLogo: data.showLogo ?? false,
         currencySymbol: data.currencySymbol || data.baseCurrencySymbol || '₹',
@@ -151,6 +153,7 @@ export async function POST(req: Request) {
 
 export async function PUT(req: Request) {
   try {
+    await ensureDashboardColumns();
     const user = await getAuthenticatedUser(req);
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -186,6 +189,8 @@ export async function PUT(req: Request) {
         showMobile: data.showMobile ?? true,
         showEmail: data.showEmail ?? true,
         showWebsite: data.showWebsite ?? true,
+        showDeclaration: data.showDeclaration ?? true,
+        declarationText: data.declarationText !== undefined ? String(data.declarationText || '') : null,
         logo: data.logo || null,
         showLogo: data.showLogo ?? false,
         currencySymbol: data.currencySymbol || data.baseCurrencySymbol || '₹',

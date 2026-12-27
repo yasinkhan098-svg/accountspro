@@ -175,6 +175,8 @@ export async function POST(req: Request) {
                 gstin: co.gstin || '',
                 pan: co.pan || '',
                 upiId: (co.upiId || '').trim().toLowerCase(),
+                showDeclaration: co.showDeclaration ?? true,
+                declarationText: co.declarationText !== undefined ? String(co.declarationText || '') : null,
                 financialYearStart: new Date(co.financialYearStart || '2026-04-01'),
                 booksBeginFrom: new Date(co.booksBeginFrom || '2026-04-01'),
               },

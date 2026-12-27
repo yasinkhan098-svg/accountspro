@@ -58,6 +58,8 @@ model Company {
   showMobile  Boolean @default(true)
   showEmail   Boolean @default(true)
   showWebsite Boolean @default(true)
+  showDeclaration Boolean @default(true)
+  declarationText String?
   logo        String? // base64 logo
   showLogo    Boolean @default(false)
   currencySymbol String?
