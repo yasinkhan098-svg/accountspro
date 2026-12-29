@@ -18940,8 +18940,35 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
     const tdB: React.CSSProperties = { border: '1px solid #555', padding: '5px 8px', fontSize: 11 };
     const tdH: React.CSSProperties = { ...tdB, fontWeight: 'bold', background: '#f2f2f2', textAlign: 'center' };
 
+    const stdMarginTopMm = Math.max(4, Math.round((activePaper.padTopMm - 2) * 10) / 10);
+    const stdWidthMm = Math.max(100, Math.round((activePaper.widthMm - 14) * 10) / 10);
+    const stdHeightMm = Math.max(50, Math.round((activePaper.heightMm - (stdMarginTopMm * 2) - 3) * 10) / 10);
+    const accMultiPage = (v?.entries?.length || 0) > 14;
+
     return (
-      <div key={copyIdx} className="invoice-copy" style={{ width: '210mm', minHeight: '297mm', margin: '0 auto 30px auto', background: 'white', border: '1.5px solid #000', fontFamily: '"Arial Narrow",Arial,sans-serif', fontSize: 11, position: 'relative', boxSizing: 'border-box', padding: 0 }}>
+      <div
+        key={copyIdx}
+        className={`invoice-copy standard-full-page${accMultiPage ? ' multi-page' : ''}`}
+        style={{
+          '--print-page-width': `${stdWidthMm}mm`,
+          '--print-page-height': `${stdHeightMm}mm`,
+          '--print-exact-height': accMultiPage ? 'auto' : `${stdHeightMm}mm`,
+          '--print-outer-margin-top': `${stdMarginTopMm}mm`,
+          width: `${stdWidthMm}mm`,
+          height: accMultiPage ? 'auto' : `${stdHeightMm}mm`,
+          minHeight: `${stdHeightMm}mm`,
+          margin: '0 auto 30px auto',
+          background: 'white',
+          border: '1.5px solid #000',
+          fontFamily: '"Arial Narrow",Arial,sans-serif',
+          fontSize: 11,
+          position: 'relative',
+          boxSizing: 'border-box',
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        } as React.CSSProperties}
+      >
         {/* Top Label */}
         <div style={{ position: 'absolute', top: 5, right: 10, fontSize: 9, fontWeight: 'bold' }}>{copyLabels[copyIdx] || copyLabels[3]}</div>
         {/* Title */}
@@ -18978,8 +19005,9 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             {partyLedger?.gstin && <span style={{ fontSize: 10, color: '#444', marginLeft: 10 }}>{companyTaxInfo.isIndiaGst ? 'GSTIN' : companyTaxInfo.taxIdLabel}: <b>{partyLedger.gstin}</b></span>}
           </div>
         )}
-        {/* Ledger Entries Table */}
-        <table style={{ width: '100%', borderCollapse: 'collapse', borderBottom: '1px solid #000' }}>
+        {/* Ledger Entries Table (Flex-stretched to anchor totals & signature cleanly at bottom of page) */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, borderBottom: '1px solid #000' }}>
+        <table style={{ width: '100%', height: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
               <th style={{ ...tdH, textAlign: 'left' }}>Account</th>
@@ -18998,6 +19026,11 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             {Array.from({ length: Math.max(0, 5 - v.entries.length) }).map((_, i) => (
               <tr key={'b' + i} style={{ height: 22 }}><td style={{ ...tdB, borderTop: 'none', borderBottom: 'none' }} /><td style={{ ...tdB, borderTop: 'none', borderBottom: 'none' }} /><td style={{ ...tdB, borderTop: 'none', borderBottom: 'none' }} /></tr>
             ))}
+            <tr style={{ height: '100%' }}>
+              <td style={{ ...tdB, borderTop: 'none', borderBottom: 'none' }} />
+              <td style={{ ...tdB, borderTop: 'none', borderBottom: 'none' }} />
+              <td style={{ ...tdB, borderTop: 'none', borderBottom: 'none' }} />
+            </tr>
           </tbody>
           <tfoot>
             <tr style={{ fontWeight: 'bold', borderTop: '1px solid #000' }}>
@@ -19007,6 +19040,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             </tr>
           </tfoot>
         </table>
+        </div>
         {/* Amount in Words */}
         <div style={{ padding: '6px 10px', borderBottom: '1px solid #000' }}>
           <div style={{ fontSize: 9 }}>Amount (in words)</div>
@@ -19058,6 +19092,8 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
           ledgers={ledgers}
           copyIndex={copyIdx}
           copyLabel={copyLabels[copyIdx] || copyLabels[3]}
+          paperSize={paperSize}
+          paperSpec={activePaper}
         />
       );
     }
@@ -19583,8 +19619,35 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
       );
     }
 
+    const stdMarginTopMm = Math.max(4, Math.round((activePaper.padTopMm - 2) * 10) / 10);
+    const stdWidthMm = Math.max(100, Math.round((activePaper.widthMm - 14) * 10) / 10);
+    const stdHeightMm = Math.max(50, Math.round((activePaper.heightMm - (stdMarginTopMm * 2) - 3) * 10) / 10);
+    const stdMultiPage = (v?.inventoryEntries?.length || 0) > 12;
+
     return (
-      <div key={copyIdx} className="invoice-copy" style={{ width: '210mm', minHeight: '297mm', margin: '0 auto 30px auto', background: 'white', border: '1.5px solid #000', fontFamily: '"Arial Narrow", Arial, sans-serif', fontSize: 11, position: 'relative', boxSizing: 'border-box', padding: 0 }}>
+      <div
+        key={copyIdx}
+        className={`invoice-copy standard-full-page${stdMultiPage ? ' multi-page' : ''}`}
+        style={{
+          '--print-page-width': `${stdWidthMm}mm`,
+          '--print-page-height': `${stdHeightMm}mm`,
+          '--print-exact-height': stdMultiPage ? 'auto' : `${stdHeightMm}mm`,
+          '--print-outer-margin-top': `${stdMarginTopMm}mm`,
+          width: `${stdWidthMm}mm`,
+          height: stdMultiPage ? 'auto' : `${stdHeightMm}mm`,
+          minHeight: `${stdHeightMm}mm`,
+          margin: '0 auto 30px auto',
+          background: 'white',
+          border: '1.5px solid #000',
+          fontFamily: '"Arial Narrow", Arial, sans-serif',
+          fontSize: 11,
+          position: 'relative',
+          boxSizing: 'border-box',
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        } as React.CSSProperties}
+      >
         {/* TOP LABEL */}
         <div style={{ position: 'absolute', top: 5, right: 10, fontSize: 9, fontWeight: 'bold' }}>{copyLabels[copyIdx] || copyLabels[3]}</div>
 
@@ -19704,8 +19767,9 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
 
         </div>
 
-        {/* ITEMS TABLE */}
-        <table style={{ width: '100%', borderCollapse: 'collapse', borderBottom: '1px solid #000' }}>
+        {/* ITEMS TABLE (Flex-stretched to fill full page height in preview & print) */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, borderBottom: '1px solid #000' }}>
+        <table style={{ width: '100%', height: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
               <th style={{ ...tdH, width: 30 }}>Sl No.</th>
@@ -19796,6 +19860,18 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 {showAmtIncl && <td style={{ ...tdB, border: 'none' }} />}
               </tr>
             )}
+            <tr style={{ height: '100%' }}>
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              {showInclRate && <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />}
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              {showDiscount && <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />}
+              <td style={{ ...tdB, border: 'none', borderLeft: '1px solid #000', ...(showAmtIncl ? { borderRight: '1px solid #000' } : {}) }} />
+              {showAmtIncl && <td style={{ ...tdB, border: 'none' }} />}
+            </tr>
           </tbody>
           <tfoot>
             <tr style={{ borderTop: '1px solid #000', fontWeight: 'bold' }}>
@@ -19806,11 +19882,12 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
               <td style={tdB} />
               <td style={tdB} />
               {showDiscount && <td style={tdB} />}
-              <td style={{ ...tdB, textAlign: 'right', fontSize: 13 }}>₹ {fmt(v.total)}</td>
-              {showAmtIncl && <td style={{ ...tdB, textAlign: 'right', fontSize: 13 }}>₹ {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
+              <td style={{ ...tdB, textAlign: 'right', fontSize: 13 }}>{printCurSym} {fmt(v.total)}</td>
+              {showAmtIncl && <td style={{ ...tdB, textAlign: 'right', fontSize: 13 }}>{printCurSym} {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
             </tr>
           </tfoot>
         </table>
+        </div>
 
         {/* FOOTER SECTION */}
         <div style={{ padding: '5px 10px', borderBottom: '1px solid #000' }}>
@@ -20023,13 +20100,36 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
     const tdB: React.CSSProperties = { border: '1px solid #555', padding: '4px 6px', fontSize: 11, verticalAlign: 'top', fontWeight: 600 };
     const tdH: React.CSSProperties = { ...tdB, fontWeight: 'bold', background: '#f9f9f9', textAlign: 'center' };
 
+    const stdMarginTopMm = Math.max(4, Math.round((activePaper.padTopMm - 2) * 10) / 10);
+    const stdWidthMm = Math.max(100, Math.round((activePaper.widthMm - 14) * 10) / 10);
+    const stdHeightMm = Math.max(50, Math.round((activePaper.heightMm - (stdMarginTopMm * 2) - 3) * 10) / 10);
+    const quotMultiPage = (v?.inventoryEntries?.length || 0) > 12;
+
     return (
-      <div key={copyIdx} className="invoice-copy" style={{
-        width: '210mm', minHeight: '297mm', margin: '0 auto 30px auto', background: 'white',
-        border: '1.5px solid #000', fontFamily: '"Arial Narrow", Arial, sans-serif', fontSize: 11,
-        position: 'relative', boxSizing: 'border-box', padding: 0,
-        display: 'flex', flexDirection: 'column', justifyContent: 'flex-start'
-      }}>
+      <div
+        key={copyIdx}
+        className={`invoice-copy standard-full-page${quotMultiPage ? ' multi-page' : ''}`}
+        style={{
+          '--print-page-width': `${stdWidthMm}mm`,
+          '--print-page-height': `${stdHeightMm}mm`,
+          '--print-exact-height': quotMultiPage ? 'auto' : `${stdHeightMm}mm`,
+          '--print-outer-margin-top': `${stdMarginTopMm}mm`,
+          width: `${stdWidthMm}mm`,
+          height: quotMultiPage ? 'auto' : `${stdHeightMm}mm`,
+          minHeight: `${stdHeightMm}mm`,
+          margin: '0 auto 30px auto',
+          background: 'white',
+          border: '1.5px solid #000',
+          fontFamily: '"Arial Narrow", Arial, sans-serif',
+          fontSize: 11,
+          position: 'relative',
+          boxSizing: 'border-box',
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'flex-start',
+        } as React.CSSProperties}
+      >
         {/* HEADER SECTION */}
         <div style={{ padding: '8px 12px', borderBottom: '1px solid #000', position: 'relative' }}>
           {/* Top-Left GSTIN */}
@@ -20106,8 +20206,9 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
           </div>
         </div>
 
-        {/* ITEMS TABLE */}
-        <table style={{ width: '100%', borderCollapse: 'collapse', borderBottom: '1px solid #000' }}>
+        {/* ITEMS TABLE (Flex-stretched to fill full page height in preview & print) */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, borderBottom: '1px solid #000' }}>
+        <table style={{ width: '100%', height: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
               <th style={{ ...tdH, width: 35 }}>S.N.</th>
@@ -20145,6 +20246,15 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 <td style={{ ...tdB, border: 'none' }} />
               </tr>
             ))}
+
+            <tr style={{ height: '100%' }}>
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none', borderRight: '1px solid #000' }} />
+              <td style={{ ...tdB, border: 'none' }} />
+            </tr>
 
             {/* Subtotal row */}
             <tr style={{ fontSize: 11, borderTop: '1px solid #000' }}>
@@ -20218,6 +20328,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             </tr>
           </tfoot>
         </table>
+        </div>
 
         {/* TAX ANALYSIS BREAKDOWN TABLE */}
         <div style={{ borderBottom: '1px solid #000' }}>

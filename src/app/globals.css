@@ -725,11 +725,47 @@ body {
   }
 
   .invoice-copy.international-sales-invoice {
+    width: 100% !important;
+    max-width: none !important;
+    height: var(--print-exact-height, var(--print-page-height, 294mm)) !important;
+    max-height: none !important;
+    min-height: var(--print-page-height, 294mm) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: var(--print-pad-top, 10mm) var(--print-pad-side, 12mm) !important;
     border: none !important;
-    padding: 10mm 12mm !important;
-    height: auto !important;
-    max-height: unset !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
     overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .invoice-copy.international-sales-invoice.multi-page {
+    height: auto !important;
+  }
+
+  .invoice-copy.standard-full-page {
+    width: var(--print-page-width, 196mm) !important;
+    max-width: none !important;
+    height: var(--print-exact-height, var(--print-page-height, 280mm)) !important;
+    max-height: none !important;
+    min-height: var(--print-page-height, 280mm) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    margin: var(--print-outer-margin-top, 7mm) auto !important;
+    border: 1.5px solid #000 !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .invoice-copy.standard-full-page.multi-page {
+    height: auto !important;
   }
 
   .invoice-copy.india-tally-invoice {
