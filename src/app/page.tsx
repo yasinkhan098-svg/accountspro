@@ -19116,14 +19116,16 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
       const totalQtyVal = (v?.inventoryEntries || []).reduce((s: number, e: any) => s + (Number(e.qty) || 0), 0);
       const primaryUnitStr = v?.inventoryEntries?.[0]?.unit || '';
       const totalTaxVal = hsnRows.reduce((s, r) => s + r.cgst + r.sgst + r.igst, 0);
+      const itemCount = v?.inventoryEntries?.length || 0;
       const blankFillerCount = paperSize === 'HalfA4'
-        ? Math.max(0, 3 - (v?.inventoryEntries?.length || 0))
-        : Math.max(0, 9 - (v?.inventoryEntries?.length || 0));
+        ? Math.max(0, 1 - itemCount)
+        : Math.max(0, 3 - itemCount);
+      const printPageHeightMm = Math.max(50, Math.round((activePaper.heightMm - 3) * 10) / 10);
 
       const tCell: React.CSSProperties = {
         borderRight: '1px solid #000',
-        padding: `${spx(2.5)}px ${spx(5)}px`,
-        fontSize: spx(9.5),
+        padding: `${spx(3)}px ${spx(6)}px`,
+        fontSize: spx(13),
         fontWeight: 400,
         verticalAlign: 'top',
         color: '#000',
@@ -19133,29 +19135,29 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
         borderBottom: '1px solid #000',
         fontWeight: 400,
         textAlign: 'center',
-        padding: `${spx(3)}px ${spx(5)}px`,
-        fontSize: spx(9),
+        padding: `${spx(4)}px ${spx(5)}px`,
+        fontSize: spx(12),
       };
       const metaCell: React.CSSProperties = {
-        padding: `${spx(2.5)}px ${spx(6)}px`,
+        padding: `${spx(3)}px ${spx(6)}px`,
         borderBottom: '1px solid #000',
-        fontSize: spx(8.8),
+        fontSize: spx(11.5),
         fontWeight: 400,
-        lineHeight: 1.3,
-        minHeight: spx(26),
+        lineHeight: 1.28,
+        minHeight: spx(30),
       };
       const hsnHead: React.CSSProperties = {
         border: '1px solid #000',
-        padding: `${spx(2.5)}px ${spx(4)}px`,
-        fontSize: spx(8.5),
+        padding: `${spx(3)}px ${spx(5)}px`,
+        fontSize: spx(11.5),
         fontWeight: 400,
         textAlign: 'center',
         verticalAlign: 'middle',
       };
       const hsnCell: React.CSSProperties = {
         border: '1px solid #000',
-        padding: `${spx(2)}px ${spx(4)}px`,
-        fontSize: spx(8.8),
+        padding: `${spx(2.5)}px ${spx(5)}px`,
+        fontSize: spx(12),
         fontWeight: 400,
       };
       const cleanTaxLabel = (rawName: string) => rawName.replace(/\s*Payable$/i, '').trim();
@@ -19167,13 +19169,15 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
           style={{
             '--print-pad-top': `${activePaper.padTopMm}mm`,
             '--print-pad-side': `${activePaper.padSideMm}mm`,
+            '--print-page-height': `${printPageHeightMm}mm`,
+            '--print-exact-height': itemCount <= 12 ? `${printPageHeightMm}mm` : 'auto',
             width: `${activePaper.widthMm}mm`,
-            minHeight: `${activePaper.heightMm}mm`,
+            minHeight: `${printPageHeightMm}mm`,
             margin: '0 auto 24px auto',
             padding: `${activePaper.padTopMm}mm ${activePaper.padSideMm}mm`,
             background: '#ffffff',
             fontFamily: 'Arial, Helvetica, sans-serif',
-            fontSize: spx(9.5),
+            fontSize: spx(12.5),
             fontWeight: 400,
             color: '#000000',
             position: 'relative',
@@ -19184,10 +19188,10 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
           } as React.CSSProperties}
         >
           {/* TOP OUTER TITLE & COPY LABEL (Sits cleanly inside safe page margin, never clipped) */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', marginBottom: spx(3) }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', marginBottom: spx(4) }}>
             <div />
-            <div style={{ fontSize: spx(12), fontWeight: 700, textAlign: 'center', letterSpacing: 0.3 }}>{invoiceTitle}</div>
-            <div style={{ fontSize: spx(9.2), fontStyle: 'italic', fontWeight: 400, textAlign: 'right' }}>{copyBadge}</div>
+            <div style={{ fontSize: spx(16), fontWeight: 700, textAlign: 'center', letterSpacing: 0.3 }}>{invoiceTitle}</div>
+            <div style={{ fontSize: spx(11.5), fontStyle: 'italic', fontWeight: 400, textAlign: 'right' }}>{copyBadge}</div>
           </div>
 
           {/* MAIN OUTER BORDER BOX */}
@@ -19197,12 +19201,12 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
               {/* LEFT: Seller -> Consignee -> Buyer */}
               <div style={{ borderRight: '1px solid #000', display: 'flex', flexDirection: 'column' }}>
                 {/* Seller Info */}
-                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, borderBottom: '1px solid #000', display: 'flex', gap: spx(6), alignItems: 'flex-start' }}>
+                <div style={{ padding: `${spx(5)}px ${spx(7)}px`, borderBottom: '1px solid #000', display: 'flex', gap: spx(7), alignItems: 'flex-start' }}>
                   {compObj?.showLogo && compObj?.logo && (
-                    <img src={compObj.logo} alt="Logo" style={{ width: spx(54), height: spx(54), objectFit: 'contain', flexShrink: 0 }} />
+                    <img src={compObj.logo} alt="Logo" style={{ width: spx(58), height: spx(58), objectFit: 'contain', flexShrink: 0 }} />
                   )}
-                  <div style={{ flex: 1, fontSize: spx(9), fontWeight: 400, lineHeight: 1.28 }}>
-                    <div style={{ fontWeight: 700, fontSize: spx(10.5), marginBottom: spx(1) }}>{compObj?.name || 'Company Name'}</div>
+                  <div style={{ flex: 1, fontSize: spx(12), fontWeight: 400, lineHeight: 1.28 }}>
+                    <div style={{ fontWeight: 700, fontSize: spx(14.5), marginBottom: spx(2) }}>{compObj?.name || 'Company Name'}</div>
                     {(compObj?.address || compObj?.pinCode) && (
                       <div style={{ whiteSpace: 'pre-wrap' }}>{compObj?.address}{compObj?.pinCode ? ' - ' + compObj.pinCode : ''}</div>
                     )}
@@ -19216,22 +19220,22 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 </div>
 
                 {/* Consignee (Ship to) */}
-                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, borderBottom: '1px solid #000', fontSize: spx(9.2), fontWeight: 400, lineHeight: 1.3 }}>
-                  <div style={{ fontSize: spx(8.8), fontWeight: 400 }}>Consignee (Ship to)</div>
-                  <div style={{ fontWeight: 700, fontSize: spx(10.5), marginTop: spx(1) }}>{pd?.shipName || v.partyName}</div>
+                <div style={{ padding: `${spx(5)}px ${spx(7)}px`, borderBottom: '1px solid #000', fontSize: spx(12), fontWeight: 400, lineHeight: 1.28 }}>
+                  <div style={{ fontSize: spx(11.5), fontWeight: 400 }}>Consignee (Ship to)</div>
+                  <div style={{ fontWeight: 700, fontSize: spx(14.5), marginTop: spx(1) }}>{pd?.shipName || v.partyName}</div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>{pd?.shipAddress || pd?.buyerAddress || partyLedger?.address || ''}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(74)}px 1fr`, marginTop: spx(1) }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(88)}px 1fr`, marginTop: spx(2) }}>
                     <span>GSTIN/UIN</span><span>: {pd?.shipGstin || pd?.buyerGstin || partyLedger?.gstin || ''}</span>
                     <span>State Name</span><span>: {shipStateStr}{shipStateStr ? `, Code : ${stateCode(shipStateStr)}` : ''}</span>
                   </div>
                 </div>
 
                 {/* Buyer (Bill to) */}
-                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, flex: 1, fontSize: spx(9.2), fontWeight: 400, lineHeight: 1.3 }}>
-                  <div style={{ fontSize: spx(8.8), fontWeight: 400 }}>Buyer (Bill to)</div>
-                  <div style={{ fontWeight: 700, fontSize: spx(10.5), marginTop: spx(1) }}>{pd?.buyerName || v.partyName}</div>
+                <div style={{ padding: `${spx(5)}px ${spx(7)}px`, flex: 1, fontSize: spx(12), fontWeight: 400, lineHeight: 1.28 }}>
+                  <div style={{ fontSize: spx(11.5), fontWeight: 400 }}>Buyer (Bill to)</div>
+                  <div style={{ fontWeight: 700, fontSize: spx(14.5), marginTop: spx(1) }}>{pd?.buyerName || v.partyName}</div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>{pd?.buyerAddress || partyLedger?.address || ''}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(74)}px 1fr`, marginTop: spx(1) }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(88)}px 1fr`, marginTop: spx(2) }}>
                     <span>GSTIN/UIN</span><span>: {pd?.buyerGstin || partyLedger?.gstin || ''}</span>
                     <span>State Name</span><span>: {buyerStateStr}{buyerStateStr ? `, Code : ${stateCode(buyerStateStr)}` : ''}</span>
                   </div>
@@ -19243,89 +19247,90 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Invoice No.</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{v.voucherNo || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{v.voucherNo || ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Dated</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{v.date || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{v.date || ''}</div>
                   </div>
 
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Delivery Note</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.deliveryNoteNo || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.deliveryNoteNo || ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Mode/Terms of Payment</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{pd?.termsOfDelivery || (f8Config?.paymentTerms?.enabled ? f8Config.paymentTerms.value : '') || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{pd?.termsOfDelivery || (f8Config?.paymentTerms?.enabled ? f8Config.paymentTerms.value : '') || ''}</div>
                   </div>
 
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Reference No. &amp; Date.</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{v.refNo && v.refNo !== v.voucherNo ? v.refNo : ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{v.refNo && v.refNo !== v.voucherNo ? v.refNo : ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Other References</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.carrierNameAgent || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.carrierNameAgent || ''}</div>
                   </div>
 
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Buyer&apos;s Order No.</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{pd?.buyerOrderNo || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{pd?.buyerOrderNo || ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Dated</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{pd?.buyerOrderDate || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{pd?.buyerOrderDate || ''}</div>
                   </div>
 
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Dispatch Doc No.</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.dispatchDocNo || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.dispatchDocNo || ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Delivery Note Date</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.billOfLadingDate || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.billOfLadingDate || ''}</div>
                   </div>
 
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Dispatched through</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.dispatchedThrough || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.dispatchedThrough || ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Destination</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.destination || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.destination || ''}</div>
                   </div>
 
                   <div style={{ ...metaCell, borderRight: '1px solid #000' }}>
                     <div>Bill of Lading/LR-RR No.</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.billOfLadingNo || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.billOfLadingNo || ''}</div>
                   </div>
                   <div style={metaCell}>
                     <div>Motor Vehicle No.</div>
-                    <div style={{ fontWeight: 700, fontSize: spx(9.5) }}>{dd?.motorVehicleNo || ''}</div>
+                    <div style={{ fontWeight: 700, fontSize: spx(13) }}>{dd?.motorVehicleNo || ''}</div>
                   </div>
                 </div>
 
-                <div style={{ padding: `${spx(3)}px ${spx(6)}px`, flex: 1, minHeight: spx(38), fontSize: spx(8.8), fontWeight: 400 }}>
+                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, flex: 1, minHeight: spx(38), fontSize: spx(11.5), fontWeight: 400 }}>
                   <div>Terms of Delivery</div>
-                  {pd?.termsOfDelivery && <div style={{ fontWeight: 700, fontSize: spx(9.2), marginTop: spx(1) }}>{pd.termsOfDelivery}</div>}
+                  {pd?.termsOfDelivery && <div style={{ fontWeight: 700, fontSize: spx(12.5), marginTop: spx(1) }}>{pd.termsOfDelivery}</div>}
                 </div>
               </div>
             </div>
 
-            {/* ITEMS TABLE */}
-            <table style={{ width: '100%', borderCollapse: 'collapse', flex: 1 }}>
+            {/* ITEMS TABLE (Flex-stretched to fill remaining A4 vertical space down to bottom footer) */}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <table style={{ width: '100%', height: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ ...tHead, width: spx(28) }}>Sl<br />No.</th>
+                  <th style={{ ...tHead, width: spx(34) }}>Sl<br />No.</th>
                   <th style={{ ...tHead, textAlign: 'center' }}>Description of Goods</th>
-                  <th style={{ ...tHead, width: spx(64) }}>HSN/SAC</th>
-                  <th style={{ ...tHead, width: spx(90), whiteSpace: 'nowrap' }}>Quantity</th>
-                  {showInclRate && <th style={{ ...tHead, width: spx(58) }}>Rate (Incl.)</th>}
-                  <th style={{ ...tHead, width: spx(60) }}>Rate</th>
-                  <th style={{ ...tHead, width: spx(34) }}>per</th>
-                  {showDiscount && <th style={{ ...tHead, width: spx(38) }}>Disc%</th>}
-                  <th style={{ ...tHead, width: spx(94), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>Amount</th>
-                  {showAmtIncl && <th style={{ ...tHead, width: spx(86), whiteSpace: 'nowrap', borderRight: 'none' }}>Amt (Incl.)</th>}
+                  <th style={{ ...tHead, width: spx(76) }}>HSN/SAC</th>
+                  <th style={{ ...tHead, width: spx(106), whiteSpace: 'nowrap' }}>Quantity</th>
+                  {showInclRate && <th style={{ ...tHead, width: spx(66) }}>Rate (Incl.)</th>}
+                  <th style={{ ...tHead, width: spx(66) }}>Rate</th>
+                  <th style={{ ...tHead, width: spx(40) }}>per</th>
+                  {showDiscount && <th style={{ ...tHead, width: spx(44) }}>Disc%</th>}
+                  <th style={{ ...tHead, width: spx(108), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>Amount</th>
+                  {showAmtIncl && <th style={{ ...tHead, width: spx(96), whiteSpace: 'nowrap', borderRight: 'none' }}>Amt (Incl.)</th>}
                 </tr>
               </thead>
               <tbody>
@@ -19333,18 +19338,18 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                   <tr key={idx}>
                     <td style={{ ...tCell, textAlign: 'center' }}>{idx + 1}</td>
                     <td style={tCell}>
-                      <div style={{ fontWeight: 700, fontSize: spx(10) }}>{e.itemName || (e as any).stockItem?.name}</div>
-                      {e.desc1 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc1}</div>}
-                      {e.desc2 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc2}</div>}
-                      {e.desc3 && <div style={{ fontSize: spx(8.8), paddingLeft: spx(4) }}>{e.desc3}</div>}
+                      <div style={{ fontWeight: 700, fontSize: spx(14) }}>{e.itemName || (e as any).stockItem?.name}</div>
+                      {e.desc1 && <div style={{ fontSize: spx(12), paddingLeft: spx(4) }}>{e.desc1}</div>}
+                      {e.desc2 && <div style={{ fontSize: spx(12), paddingLeft: spx(4) }}>{e.desc2}</div>}
+                      {e.desc3 && <div style={{ fontSize: spx(12), paddingLeft: spx(4) }}>{e.desc3}</div>}
                     </td>
                     <td style={{ ...tCell, textAlign: 'left', whiteSpace: 'nowrap' }}>{e.hsnCode || ''}</td>
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), whiteSpace: 'nowrap' }}>{fmt(e.qty)} {e.unit}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(14), whiteSpace: 'nowrap' }}>{fmt(e.qty)} {e.unit}</td>
                     {showInclRate && <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(e.rateInclTax)}</td>}
                     <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(e.rate)}</td>
                     <td style={{ ...tCell, textAlign: 'center', whiteSpace: 'nowrap' }}>{e.unit}</td>
                     {showDiscount && <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap' }}>{e.discountPerc > 0 ? e.discountPerc + '%' : ''}</td>}
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(e.amount)}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(14), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(e.amount)}</td>
                     {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', whiteSpace: 'nowrap', borderRight: 'none' }}>{fmt(e.amountInclTax)}</td>}
                   </tr>
                 ))}
@@ -19362,11 +19367,11 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 {addlEntries.map((ae, idx) => (
                   <tr key={'addl-' + idx}>
                     <td style={tCell} />
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, paddingRight: spx(12) }}>{getEntryLedgerName(ae)}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(13.5), paddingRight: spx(12) }}>{getEntryLedgerName(ae)}</td>
                     <td style={tCell} /><td style={tCell} />
                     {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
                     {showDiscount && <td style={tCell} />}
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(ae.amount)}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(13.5), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(ae.amount)}</td>
                     {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
                   </tr>
                 ))}
@@ -19375,11 +19380,11 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 {taxEntries.map((te, idx) => (
                   <tr key={'tax-' + idx}>
                     <td style={tCell} />
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), paddingRight: spx(12) }}>{cleanTaxLabel(getEntryLedgerName(te))}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(13.5), paddingRight: spx(12) }}>{cleanTaxLabel(getEntryLedgerName(te))}</td>
                     <td style={tCell} /><td style={tCell} />
                     {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
                     {showDiscount && <td style={tCell} />}
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(te.amount)}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(13.5), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>{fmt(te.amount)}</td>
                     {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
                   </tr>
                 ))}
@@ -19388,11 +19393,11 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 {roundOffAmt !== 0 && (
                   <tr>
                     <td style={tCell} />
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, paddingRight: spx(12) }}>Round Off {isRoundOffDeduction ? '(-)' : '(+)'}</td>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(13.5), paddingRight: spx(12) }}>Round Off {isRoundOffDeduction ? '(-)' : '(+)'}</td>
                     <td style={tCell} /><td style={tCell} />
                     {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
                     {showDiscount && <td style={tCell} />}
-                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>
+                    <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(13.5), borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>
                       {isRoundOffDeduction ? `-${fmt(Math.abs(roundOffAmt))}` : fmt(Math.abs(roundOffAmt))}
                     </td>
                     {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
@@ -19409,29 +19414,39 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                     {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
                   </tr>
                 ))}
+
+                {/* Flexible vertical column-border stretch row to push footer cleanly to bottom of A4 paper */}
+                <tr style={{ height: '100%' }}>
+                  <td style={tCell} /><td style={tCell} /><td style={tCell} /><td style={tCell} />
+                  {showInclRate && <td style={tCell} />}<td style={tCell} /><td style={tCell} />
+                  {showDiscount && <td style={tCell} />}
+                  <td style={{ ...tCell, borderRight: showAmtIncl ? '1px solid #000' : 'none' }} />
+                  {showAmtIncl && <td style={{ ...tCell, borderRight: 'none' }} />}
+                </tr>
               </tbody>
               <tfoot>
                 <tr style={{ borderTop: '1px solid #000', borderBottom: '1px solid #000' }}>
-                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 400 }} colSpan={2}>Total</td>
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 400, fontSize: spx(13) }} colSpan={2}>Total</td>
                   <td style={tCell} />
-                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(10), whiteSpace: 'nowrap' }}>{fmt(totalQtyVal)} {primaryUnitStr}</td>
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(14), whiteSpace: 'nowrap' }}>{fmt(totalQtyVal)} {primaryUnitStr}</td>
                   {showInclRate && <td style={tCell} />}
                   <td style={tCell} />
                   <td style={tCell} />
                   {showDiscount && <td style={tCell} />}
-                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>₹ {fmt(v.total)}</td>
-                  {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(11), whiteSpace: 'nowrap', borderRight: 'none' }}>₹ {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
+                  <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(15.5), whiteSpace: 'nowrap', borderRight: showAmtIncl ? '1px solid #000' : 'none' }}>₹ {fmt(v.total)}</td>
+                  {showAmtIncl && <td style={{ ...tCell, textAlign: 'right', fontWeight: 700, fontSize: spx(15.5), whiteSpace: 'nowrap', borderRight: 'none' }}>₹ {fmt((v?.inventoryEntries || []).reduce((s: number, e: any) => s + (e.amountInclTax || 0), 0))}</td>}
                 </tr>
               </tfoot>
             </table>
+            </div>
 
             {/* AMOUNT CHARGEABLE IN WORDS */}
-            <div style={{ padding: `${spx(3)}px ${spx(6)}px`, borderBottom: '1px solid #000' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: spx(8.8), fontWeight: 400 }}>
+            <div style={{ padding: `${spx(4)}px ${spx(7)}px`, borderBottom: '1px solid #000' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: spx(11.5), fontWeight: 400 }}>
                 <span>Amount Chargeable (in words)</span>
                 <span style={{ fontStyle: 'italic' }}>E. &amp; O.E</span>
               </div>
-              <div style={{ fontWeight: 700, fontSize: spx(10), marginTop: spx(1) }}>{numberToWords(v.total)}</div>
+              <div style={{ fontWeight: 700, fontSize: spx(13.5), marginTop: spx(1) }}>{numberToWords(v.total)}</div>
             </div>
 
             {/* HSN/SAC SUMMARY TABLE */}
@@ -19513,15 +19528,15 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
             </table>
 
             {/* TAX AMOUNT IN WORDS */}
-            <div style={{ padding: `${spx(4)}px ${spx(6)}px`, fontSize: spx(9), fontWeight: 400 }}>
+            <div style={{ padding: `${spx(4)}px ${spx(7)}px`, fontSize: spx(11.5), fontWeight: 400 }}>
               <span>Tax Amount (in words) :</span>
-              <span style={{ fontWeight: 700, fontSize: spx(9.8), marginLeft: spx(8) }}>{numberToWords(totalTaxVal)}</span>
+              <span style={{ fontWeight: 700, fontSize: spx(12.5), marginLeft: spx(8) }}>{numberToWords(totalTaxVal)}</span>
             </div>
 
             {/* DECLARATION & BANK DETAILS & AUTHORISED SIGNATORY */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', alignItems: 'end', marginTop: 'auto' }}>
               {compObj?.showDeclaration !== false ? (
-                <div style={{ padding: `${spx(6)}px ${spx(6)}px ${spx(5)}px`, fontSize: spx(8.8), fontWeight: 400, lineHeight: 1.35 }}>
+                <div style={{ padding: `${spx(6)}px ${spx(7)}px ${spx(6)}px`, fontSize: spx(12), fontWeight: 400, lineHeight: 1.32 }}>
                   <div style={{ textDecoration: 'underline', marginBottom: spx(2) }}>Declaration</div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>
                     {(compObj?.declarationText && String(compObj.declarationText).trim()) ||
@@ -19533,9 +19548,9 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
               )}
 
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <div style={{ padding: `${spx(4)}px ${spx(6)}px`, fontSize: spx(9), fontWeight: 400, lineHeight: 1.32 }}>
+                <div style={{ padding: `${spx(5)}px ${spx(7)}px`, fontSize: spx(12), fontWeight: 400, lineHeight: 1.32 }}>
                   <div>Company&apos;s Bank Details</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(88)}px 1fr` }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: `${spx(112)}px 1fr` }}>
                     <span>Bank Name</span><span>: <b>{(f8Config?.bankName?.enabled && f8Config.bankName.value) || compObj?.bankName || ''}</b></span>
                     <span>A/c No.</span><span>: <b>{(f8Config?.iban?.enabled && f8Config.iban.value) || compObj?.accountNo || ''}</b></span>
                     <span>Branch &amp; IFS Code</span><span>: <b>{[compObj?.branch, (f8Config?.swift?.enabled && f8Config.swift.value) || compObj?.ifsc].filter(Boolean).join(' & ')}</b></span>
@@ -19544,15 +19559,15 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
                 <div style={{
                   borderTop: '1px solid #000',
                   borderLeft: '1px solid #000',
-                  padding: `${spx(3)}px ${spx(6)}px`,
-                  minHeight: spx(42),
+                  padding: `${spx(4)}px ${spx(7)}px`,
+                  minHeight: spx(48),
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
                   textAlign: 'right',
                 }}>
-                  <div style={{ fontSize: spx(9.2), fontWeight: 700 }}>for {compObj?.name || ''}</div>
-                  <div style={{ fontSize: spx(9), fontWeight: 400 }}>
+                  <div style={{ fontSize: spx(12.5), fontWeight: 700 }}>for {compObj?.name || ''}</div>
+                  <div style={{ fontSize: spx(12), fontWeight: 400 }}>
                     {f8Config?.showAuthorisedSignatory?.enabled ? (f8Config.showAuthorisedSignatory.value || 'Authorised Signatory') : 'Authorised Signatory'}
                   </div>
                 </div>
@@ -19561,7 +19576,7 @@ function PrintPreview({ vouchers, company, companies, printVoucher, ledgers, onS
           </div>
 
           {/* BOTTOM OUTER FOOTER */}
-          <div style={{ textAlign: 'center', fontSize: spx(8.5), fontWeight: 400, marginTop: spx(4) }}>
+          <div style={{ textAlign: 'center', fontSize: spx(11), fontWeight: 400, marginTop: spx(4) }}>
             This is a Computer Generated Invoice
           </div>
         </div>

@@ -735,9 +735,11 @@ body {
   .invoice-copy.india-tally-invoice {
     width: 100% !important;
     max-width: none !important;
-    height: auto !important;
+    height: var(--print-exact-height, var(--print-page-height, 294mm)) !important;
     max-height: none !important;
-    min-height: unset !important;
+    min-height: var(--print-page-height, 294mm) !important;
+    display: flex !important;
+    flex-direction: column !important;
     padding: var(--print-pad-top, 9mm) var(--print-pad-side, 10mm) !important;
     border: none !important;
     box-shadow: none !important;
@@ -745,6 +747,8 @@ body {
     box-sizing: border-box !important;
     font-weight: 400 !important;
     overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
   }
 }
 
