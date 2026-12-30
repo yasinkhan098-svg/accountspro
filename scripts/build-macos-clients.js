@@ -95,13 +95,18 @@ async function buildMacOSClients() {
     path.join(lanClientDist, 'ReadMe.txt'),
     `LedgerX LAN Client for macOS (Apple Silicon & Intel)\n` +
     `===================================================\n\n` +
-    `1. Drag 'LedgerX Client.app' to 'Applications'.\n` +
-    `2. Double-click 'LedgerX Client' in Applications.\n\n` +
-    `If macOS shows 'Not Opened / Apple could not verify':\n` +
-    `  1. Click "Done" (not Move to Trash).\n` +
-    `  2. Open System Settings -> Privacy & Security -> Click "Open Anyway".\n` +
-    `Or in Terminal:\n` +
-    `  xattr -cr "/Applications/LedgerX Client.app" && open "/Applications/LedgerX Client.app"\n`,
+    `HOW TO INSTALL & OPEN (First-Time Setup on macOS):\n\n` +
+    `1. Drag "LedgerX Client.app" into the "Applications" folder.\n` +
+    `2. Open "Applications" and double-click "LedgerX Client".\n\n` +
+    `3. When '"LedgerX Client" Not Opened' appears:\n` +
+    `   - Click "Done" (do NOT click "Move to Trash").\n` +
+    `   - Open System Settings (Apple menu) -> Go to "Privacy & Security".\n` +
+    `   - Scroll down to the Security section and click "Open Anyway".\n` +
+    `   - Enter your Mac password and click "Open".\n` +
+    `   (You only need to approve this once — after that, it will always open directly!)\n\n` +
+    `OR Quick 1-Line Terminal Method:\n` +
+    `   Open Mac Terminal and paste this line:\n` +
+    `   xattr -cr "/Applications/LedgerX Client.app" && open "/Applications/LedgerX Client.app"\n`,
     'utf-8'
   );
 
@@ -158,13 +163,18 @@ async function buildMacOSClients() {
     path.join(cloudClientDist, 'ReadMe.txt'),
     `LedgerX Online Cloud Client for macOS\n` +
     `=====================================\n\n` +
-    `1. Drag 'LedgerX Cloud Client.app' to 'Applications'.\n` +
-    `2. Double-click 'LedgerX Cloud Client' in Applications.\n\n` +
-    `If macOS shows 'Not Opened / Apple could not verify':\n` +
-    `  1. Click "Done" (not Move to Trash).\n` +
-    `  2. Open System Settings -> Privacy & Security -> Click "Open Anyway".\n` +
-    `Or in Terminal:\n` +
-    `  xattr -cr "/Applications/LedgerX Cloud Client.app" && open "/Applications/LedgerX Cloud Client.app"\n`,
+    `HOW TO INSTALL & OPEN (First-Time Setup on macOS):\n\n` +
+    `1. Drag "LedgerX Cloud Client.app" into the "Applications" folder.\n` +
+    `2. Open "Applications" and double-click "LedgerX Cloud Client".\n\n` +
+    `3. When '"LedgerX Cloud Client" Not Opened' appears:\n` +
+    `   - Click "Done" (do NOT click "Move to Trash").\n` +
+    `   - Open System Settings (Apple menu) -> Go to "Privacy & Security".\n` +
+    `   - Scroll down to the Security section and click "Open Anyway".\n` +
+    `   - Enter your Mac password and click "Open".\n` +
+    `   (You only need to approve this once — after that, it will always open directly!)\n\n` +
+    `OR Quick 1-Line Terminal Method:\n` +
+    `   Open Mac Terminal and paste this line:\n` +
+    `   xattr -cr "/Applications/LedgerX Cloud Client.app" && open "/Applications/LedgerX Cloud Client.app"\n`,
     'utf-8'
   );
 

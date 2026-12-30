@@ -86,7 +86,22 @@ def main():
         'LedgerX.app',
         main_dmg,
         'LedgerX',
-        "LedgerX Desktop for macOS\nDrag LedgerX.app into Applications to install."
+        (
+            "LedgerX ERP for macOS (Apple Silicon & Intel)\n"
+            "===========================================\n\n"
+            "HOW TO INSTALL & OPEN (First-Time Setup on macOS):\n\n"
+            "1. Drag \"LedgerX.app\" into the \"Applications\" folder.\n"
+            "2. Open \"Applications\" and double-click \"LedgerX\".\n\n"
+            "3. When '\"LedgerX\" Not Opened' appears:\n"
+            "   - Click \"Done\" (do NOT click \"Move to Trash\").\n"
+            "   - Open System Settings (Apple menu) -> Go to \"Privacy & Security\".\n"
+            "   - Scroll down to the Security section and click \"Open Anyway\".\n"
+            "   - Enter your Mac password and click \"Open\".\n"
+            "   (You only need to approve this once — after that, LedgerX will always open directly!)\n\n"
+            "OR Quick 1-Line Terminal Method:\n"
+            "   Open Mac Terminal and paste this line:\n"
+            "   xattr -cr /Applications/LedgerX.app && open /Applications/LedgerX.app\n"
+        )
     )
 
     # 2. Offline LAN Client DMG
@@ -97,7 +112,20 @@ def main():
         'LedgerX Client.app',
         lan_dmg,
         'LedgerX-Client',
-        "LedgerX LAN Client for macOS\nDrag LedgerX Client.app into Applications.\nAuto-connects to Host PC on Port 45454."
+        (
+            "LedgerX LAN Client for macOS (Apple Silicon & Intel)\n"
+            "===================================================\n\n"
+            "1. Drag \"LedgerX Client.app\" into the \"Applications\" folder.\n"
+            "2. Open \"Applications\" and double-click \"LedgerX Client\".\n\n"
+            "3. When '\"LedgerX Client\" Not Opened' appears:\n"
+            "   - Click \"Done\" (do NOT click \"Move to Trash\").\n"
+            "   - Open System Settings (Apple menu) -> Go to \"Privacy & Security\".\n"
+            "   - Scroll down to the Security section and click \"Open Anyway\".\n"
+            "   - Enter your Mac password and click \"Open\".\n"
+            "   (You only need to approve this once — after that, it will always open directly!)\n\n"
+            "OR Quick 1-Line Terminal Method:\n"
+            "   xattr -cr \"/Applications/LedgerX Client.app\" && open \"/Applications/LedgerX Client.app\"\n"
+        )
     )
 
     # 3. Online Cloud Client DMG
@@ -108,7 +136,20 @@ def main():
         'LedgerX Cloud Client.app',
         cloud_dmg,
         'LedgerX-Cloud',
-        "LedgerX Online Cloud Client for macOS\nDrag LedgerX Cloud Client.app into Applications."
+        (
+            "LedgerX Online Cloud Client for macOS\n"
+            "=====================================\n\n"
+            "1. Drag \"LedgerX Cloud Client.app\" into the \"Applications\" folder.\n"
+            "2. Open \"Applications\" and double-click \"LedgerX Cloud Client\".\n\n"
+            "3. When '\"LedgerX Cloud Client\" Not Opened' appears:\n"
+            "   - Click \"Done\" (do NOT click \"Move to Trash\").\n"
+            "   - Open System Settings (Apple menu) -> Go to \"Privacy & Security\".\n"
+            "   - Scroll down to the Security section and click \"Open Anyway\".\n"
+            "   - Enter your Mac password and click \"Open\".\n"
+            "   (You only need to approve this once — after that, it will always open directly!)\n\n"
+            "OR Quick 1-Line Terminal Method:\n"
+            "   xattr -cr \"/Applications/LedgerX Cloud Client.app\" && open \"/Applications/LedgerX Cloud Client.app\"\n"
+        )
     )
 
 if __name__ == '__main__':
