@@ -404,7 +404,7 @@ export default function RoleManagementView({ goBack, availableCompanies = [], ac
                   </a>
 
                   <a
-                    href="/downloads/LedgerX-Client-Setup.dmg"
+                    href="/api/download/desktop-setup?os=mac&type=client"
                     download="LedgerX-Client-Setup.dmg"
                     style={{ background: 'linear-gradient(135deg, #0f172a, #334155)', color: '#fff', textDecoration: 'none', borderRadius: 6, padding: '8px 10px', fontSize: 11, fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, flex: 1, justifyContent: 'center', boxShadow: '0 2px 4px rgba(15,23,42,0.3)' }}
                     title="Download installable macOS Client Setup (.dmg) with Auto-Discovery"
@@ -486,7 +486,7 @@ export default function RoleManagementView({ goBack, availableCompanies = [], ac
                   </a>
 
                   <a
-                    href="/downloads/LedgerX-Online-Client.dmg"
+                    href="/api/download/desktop-setup?os=mac&type=online-client"
                     download="LedgerX-Online-Client.dmg"
                     style={{ background: '#0f172a', color: '#fff', textDecoration: 'none', borderRadius: 6, padding: '7px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, flex: 1, justifyContent: 'center' }}
                     title="Download macOS Online Client (.dmg)"
@@ -495,11 +495,12 @@ export default function RoleManagementView({ goBack, availableCompanies = [], ac
                   </a>
                 </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', fontSize: 11, marginTop: 4, gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 10.5, marginTop: 4, gap: 10, color: '#64748b' }}>
+                <span>🍎 Mac first-run: Click <b>Done</b> &rarr; <b>System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway</b></span>
                 <a
                   href="/downloads/LedgerX-Online-Client-macOS.zip"
                   download="LedgerX-Online-Client-macOS.zip"
-                  style={{ color: '#64748b', textDecoration: 'underline' }}
+                  style={{ color: '#64748b', textDecoration: 'underline', flexShrink: 0 }}
                   title="Download direct macOS Online Client archive (.zip)"
                 >
                   Mac Direct (.zip)

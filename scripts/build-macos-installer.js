@@ -143,7 +143,20 @@ open -a "Google Chrome" "https://www.ledgerxerp.com/?desktop=1" || open -a "Safa
 
   fs.writeFileSync(
     path.join(distDir, 'ReadMe.txt'),
-    `LedgerX ERP for macOS (Apple Silicon & Intel)\n===========================================\n\n1. Drag 'LedgerX.app' to 'Applications'.\n2. Double-click LedgerX in Applications.\n   (If macOS prompts on first run, Right-Click -> Open -> Open).\n`,
+    `LedgerX ERP for macOS (Apple Silicon & Intel)\n` +
+    `===========================================\n\n` +
+    `1. Drag 'LedgerX.app' to 'Applications'.\n` +
+    `2. Open 'Applications' and double-click 'LedgerX'.\n\n` +
+    `FIRST-TIME LAUNCH ON macOS SEQUOIA (15+) / SONOMA:\n` +
+    `If macOS shows '"LedgerX" Not Opened / Apple could not verify':\n` +
+    `  Step A: Click "Done" (do NOT click Move to Trash).\n` +
+    `  Step B: Open System Settings (Apple menu) -> Privacy & Security.\n` +
+    `  Step C: Scroll down to Security -> Click "Open Anyway" next to LedgerX.\n` +
+    `  Step D: Enter your Mac password and click "Open".\n` +
+    `(You only need to do this ONCE; after that LedgerX opens directly!)\n\n` +
+    `FAST 1-LINE TERMINAL ALTERNATIVE:\n` +
+    `Open Terminal and run:\n` +
+    `  xattr -cr /Applications/LedgerX.app && open /Applications/LedgerX.app\n`,
     'utf-8'
   );
 
@@ -156,13 +169,22 @@ open -a "Google Chrome" "https://www.ledgerxerp.com/?desktop=1" || open -a "Safa
     try {
       execSync(`chmod -R a+rX "${appBundleDir}"`, { stdio: 'inherit' });
       execSync(`xattr -cr "${appBundleDir}" || true`, { stdio: 'inherit' });
-      execSync(`codesign --force --deep --sign - "${appBundleDir}"`, { stdio: 'inherit' });
+      const signIdentity = (process.env.APPLE_SIGN_IDENTITY || '').trim();
+      const entitlementsPath = path.join(projectRoot, 'electron', 'entitlements.mac.plist');
+      if (signIdentity && fs.existsSync(entitlementsPath)) {
+        execSync(`codesign --force --deep --options runtime --entitlements "${entitlementsPath}" --timestamp --sign "${signIdentity}" "${appBundleDir}"`, { stdio: 'inherit' });
+      } else {
+        execSync(`codesign --force --deep --sign - "${appBundleDir}"`, { stdio: 'inherit' });
+      }
       const appSymlink = path.join(distDir, 'Applications');
       if (!fs.existsSync(appSymlink)) {
         execSync(`ln -s /Applications "${appSymlink}"`);
       }
       if (fs.existsSync(outputDmgPath)) fs.unlinkSync(outputDmgPath);
       execSync(`hdiutil create -volname "LedgerX" -srcfolder "${distDir}" -ov -format UDZO "${outputDmgPath}"`, { stdio: 'inherit' });
+      if (signIdentity) {
+        execSync(`codesign --force --timestamp --sign "${signIdentity}" "${outputDmgPath}"`, { stdio: 'inherit' });
+      }
       console.log('macOS DMG generated successfully at:', outputDmgPath);
     } catch (err) {
       console.error('Failed to sign/create DMG on macOS:', err);

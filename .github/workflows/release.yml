@@ -29,7 +29,7 @@ jobs:
 
       - name: Package Windows Installer
         run: |
-          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /out:"public\downloads\LedgerX-Setup.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "electron\Installer.cs"
+          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:"electron\app.ico" /win32manifest:"electron\installer.manifest" /out:"public\downloads\LedgerX-Setup.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll "electron\Installer.cs"
           if ("${{ secrets.WINDOWS_PFX_BASE64 }}" -ne "") {
             $pfxBytes = [Convert]::FromBase64String("${{ secrets.WINDOWS_PFX_BASE64 }}")
             $pfxPath = "$env:RUNNER_TEMP\ledgerx-signing.pfx"
@@ -42,7 +42,25 @@ jobs:
             }
             Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
           }
-          node scripts/build-windows-zips.js
+
+      - name: Sign Windows Executables (Optional Azure Trusted Signing)
+        if: secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_TRUSTED_SIGNING_ACCOUNT != ''
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
+          files-folder: public\downloads
+          files-folder-filter: LedgerX-*.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Build Windows Installer ZIP Bundles
+        run: node scripts/build-windows-zips.js
 
       - name: Upload Windows Installer Artifact
         uses: actions/upload-artifact@v4
@@ -87,7 +105,26 @@ jobs:
         run: |
           node scripts/generate-icns.js
 
+      - name: Import Apple Developer ID Certificate (Optional)
+        if: secrets.APPLE_CERT_BASE64 != '' && secrets.APPLE_CERT_PASSWORD != ''
+        env:
+          APPLE_CERT_BASE64: ${{ secrets.APPLE_CERT_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/ledgerx-signing.keychain-db"
+          CERT_PATH="$RUNNER_TEMP/ledgerx-dev-id.p12"
+          echo "$APPLE_CERT_BASE64" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "ledgerx-temp-keychain" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "ledgerx-temp-keychain" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+          rm -f "$CERT_PATH"
+
       - name: Package Universal Signed macOS App Bundles & DMGs
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
         run: |
           node scripts/build-macos-installer.js
           node scripts/build-macos-clients.js
@@ -96,12 +133,35 @@ jobs:
           # 2. Offline LAN Client DMG (sign + Applications symlink + UDZO)
           ln -sfn /Applications dist/mac-client/Applications || true
           hdiutil create -volname "LedgerX-Client" -srcfolder "dist/mac-client" -ov -format UDZO "public/downloads/LedgerX-Client-Setup.dmg"
+          if [ -n "$APPLE_SIGN_IDENTITY" ]; then
+            codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "public/downloads/LedgerX-Client-Setup.dmg"
+          fi
 
           # 3. Online Cloud Client DMG
           ln -sfn /Applications dist/mac-cloud-client/Applications || true
           hdiutil create -volname "LedgerX-Cloud" -srcfolder "dist/mac-cloud-client" -ov -format UDZO "public/downloads/LedgerX-Online-Client.dmg"
+          if [ -n "$APPLE_SIGN_IDENTITY" ]; then
+            codesign --force --timestamp --sign "$APPLE_SIGN_IDENTITY" "public/downloads/LedgerX-Online-Client.dmg"
+          fi
 
           ls -lh public/downloads/*.dmg
+
+      - name: Notarize & Staple macOS DMGs (Optional Apple Notary Service)
+        if: secrets.APPLE_API_KEY_BASE64 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != ''
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          echo "$APPLE_API_KEY_BASE64" | base64 --decode > "$KEY_PATH"
+          for dmg in public/downloads/LedgerX-Setup.dmg public/downloads/LedgerX-Client-Setup.dmg public/downloads/LedgerX-Online-Client.dmg; do
+            if [ -f "$dmg" ]; then
+              xcrun notarytool submit "$dmg" --key "$KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --wait
+              xcrun stapler staple "$dmg"
+            fi
+          done
+          rm -f "$KEY_PATH"
 
       - name: Upload macOS DMG Artifacts
         uses: actions/upload-artifact@v4

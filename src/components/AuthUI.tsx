@@ -376,7 +376,7 @@ export default function AuthUI({ onLoginSuccess }: AuthUIProps) {
               <div className="auth-step-item">
                 <div className="auth-step-num">2</div>
                 <div className="auth-step-content">
-                  <strong>Install &amp; Launch</strong>: On Windows if SmartScreen prompts, click <em>&quot;More info &rarr; Run anyway&quot;</em> (if using Direct .exe in Edge: <em>&hellip; &rarr; Keep &rarr; Keep anyway</em>); on macOS drag to Applications.
+                  <strong>Install &amp; Launch</strong>: On Windows click <em>&quot;More info &rarr; Run anyway&quot;</em> (Direct .exe in Edge: <em>&hellip; &rarr; Keep &rarr; Keep anyway</em>); on macOS drag to Applications &rarr; if prompted, click <strong>Done</strong> &rarr; <strong>System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway</strong>.
                 </div>
               </div>
 

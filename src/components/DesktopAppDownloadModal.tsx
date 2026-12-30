@@ -17,8 +17,25 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
     subscriptionExpiry: currentUser.subscriptionExpiry
   } : null);
   const [copied, setCopied] = useState(false);
+  const [copiedMacCmd, setCopiedMacCmd] = useState(false);
   const [unlinkingId, setUnlinkingId] = useState<number | null>(null);
   const [downloadStarted, setDownloadStarted] = useState<'win-zip' | 'win-exe' | 'mac' | null>(null);
+
+  const macTerminalCmd = 'xattr -cr /Applications/LedgerX.app && open /Applications/LedgerX.app';
+  const handleCopyMacCmd = () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(macTerminalCmd).then(() => {
+          setCopiedMacCmd(true);
+          setTimeout(() => setCopiedMacCmd(false), 2500);
+        }).catch(() => fallbackCopy(macTerminalCmd));
+      } else {
+        fallbackCopy(macTerminalCmd);
+      }
+      setCopiedMacCmd(true);
+      setTimeout(() => setCopiedMacCmd(false), 2500);
+    } catch { }
+  };
 
   const handleMarkDownload = (kind: 'win-zip' | 'win-exe' | 'mac') => {
     setDownloadStarted(kind);
@@ -375,22 +392,51 @@ export default function DesktopAppDownloadModal({ isOpen, onClose, currentUser }
                   <span>&bull; macOS 11+ (Apple Silicon M-Series &amp; Intel)</span>
                 </div>
 
-                {/* Browser / SmartScreen Clear Quick Tip */}
+                {/* Browser / SmartScreen & macOS Sequoia Clear Quick Tips */}
                 <div style={{
                   marginTop: 12,
-                  padding: '9px 12px',
+                  padding: '10px 12px',
                   background: '#ffffff',
                   border: '1px solid #cbd5e1',
                   borderRadius: 8,
                   fontSize: 11.5,
                   color: '#334155',
-                  lineHeight: 1.45,
+                  lineHeight: 1.5,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
                 }}>
                   <div>
-                    <b>Windows Tip:</b> Open the downloaded <code>LedgerX-Setup-Windows.zip</code> and double-click <code>LedgerX-Setup.exe</code>. If SmartScreen shows <em>&ldquo;Windows protected your PC&rdquo;</em>, click <b>More info &rarr; Run anyway</b>.
+                    <b>Windows Tip:</b> Open <code>LedgerX-Setup-Windows.zip</code> and double-click <code>LedgerX-Setup.exe</code>. If SmartScreen shows <em>&ldquo;Windows protected your PC&rdquo;</em>, click <b>More info &rarr; Run anyway</b>.{' '}
+                    <span style={{ color: '#475569' }}>
+                      (Direct .exe in Edge: hover download &rarr; <b>&hellip; &rarr; Keep &rarr; Keep anyway</b>.)
+                    </span>
                   </div>
-                  <div style={{ marginTop: 3, color: '#475569' }}>
-                    <b>If using Direct .exe in Microsoft Edge:</b> If it shows <em>&ldquo;isn&apos;t commonly downloaded&rdquo;</em>, hover the download &rarr; click <b>&hellip; &rarr; Keep &rarr; Show more &rarr; Keep anyway</b> (no need to download again).
+                  <div style={{ borderTop: '1px dashed #e2e8f0', paddingTop: 6 }}>
+                    <b>macOS Tip (Sequoia / Apple Silicon &amp; Intel):</b> Drag <b>LedgerX</b> to <b>Applications</b> and double-click. If Mac shows <em>&ldquo;LedgerX Not Opened&rdquo;</em>:
+                    <div style={{ marginTop: 2, color: '#0f172a' }}>
+                      1. Click <b>Done</b> (do <b>not</b> click Move to Trash) &rarr; open <b>System Settings &rarr; Privacy &amp; Security</b> &rarr; scroll down &rarr; click <b>Open Anyway</b> (one-time only).
+                    </div>
+                    <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ color: '#475569' }}>Or paste in Mac Terminal:</span>
+                      <code style={{ background: '#f1f5f9', padding: '2px 6px', borderRadius: 4, fontSize: 10.5, color: '#0f172a' }}>{macTerminalCmd}</code>
+                      <button
+                        type="button"
+                        onClick={handleCopyMacCmd}
+                        style={{
+                          background: copiedMacCmd ? '#16a34a' : '#0f172a',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 4,
+                          padding: '2px 8px',
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {copiedMacCmd ? '✓ Copied!' : 'Copy'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -93,7 +93,15 @@ async function buildMacOSClients() {
 
   fs.writeFileSync(
     path.join(lanClientDist, 'ReadMe.txt'),
-    `LedgerX LAN Client for macOS (Apple Silicon & Intel)\n===================================================\n\n1. Drag 'LedgerX Client.app' to 'Applications'.\n2. Double-click to auto-discover your Host PC on LAN port 45454.\n`,
+    `LedgerX LAN Client for macOS (Apple Silicon & Intel)\n` +
+    `===================================================\n\n` +
+    `1. Drag 'LedgerX Client.app' to 'Applications'.\n` +
+    `2. Double-click 'LedgerX Client' in Applications.\n\n` +
+    `If macOS shows 'Not Opened / Apple could not verify':\n` +
+    `  1. Click "Done" (not Move to Trash).\n` +
+    `  2. Open System Settings -> Privacy & Security -> Click "Open Anyway".\n` +
+    `Or in Terminal:\n` +
+    `  xattr -cr "/Applications/LedgerX Client.app" && open "/Applications/LedgerX Client.app"\n`,
     'utf-8'
   );
 
@@ -148,15 +156,29 @@ async function buildMacOSClients() {
 
   fs.writeFileSync(
     path.join(cloudClientDist, 'ReadMe.txt'),
-    `LedgerX Online Cloud Client for macOS\n=====================================\n\n1. Drag 'LedgerX Cloud Client.app' to 'Applications'.\n2. Launch and sign in with your own LedgerX account.\n`,
+    `LedgerX Online Cloud Client for macOS\n` +
+    `=====================================\n\n` +
+    `1. Drag 'LedgerX Cloud Client.app' to 'Applications'.\n` +
+    `2. Double-click 'LedgerX Cloud Client' in Applications.\n\n` +
+    `If macOS shows 'Not Opened / Apple could not verify':\n` +
+    `  1. Click "Done" (not Move to Trash).\n` +
+    `  2. Open System Settings -> Privacy & Security -> Click "Open Anyway".\n` +
+    `Or in Terminal:\n` +
+    `  xattr -cr "/Applications/LedgerX Cloud Client.app" && open "/Applications/LedgerX Cloud Client.app"\n`,
     'utf-8'
   );
 
   if (process.platform === 'darwin') {
+    const signIdentity = (process.env.APPLE_SIGN_IDENTITY || '').trim();
+    const entitlementsPath = path.join(projectRoot, 'electron', 'entitlements.mac.plist');
     for (const bundle of [lanAppDir, cloudAppDir]) {
       execSync(`chmod -R a+rX "${bundle}"`, { stdio: 'inherit' });
       execSync(`xattr -cr "${bundle}" || true`, { stdio: 'inherit' });
-      execSync(`codesign --force --deep --sign - "${bundle}"`, { stdio: 'inherit' });
+      if (signIdentity && fs.existsSync(entitlementsPath)) {
+        execSync(`codesign --force --deep --options runtime --entitlements "${entitlementsPath}" --timestamp --sign "${signIdentity}" "${bundle}"`, { stdio: 'inherit' });
+      } else {
+        execSync(`codesign --force --deep --sign - "${bundle}"`, { stdio: 'inherit' });
+      }
     }
   }
 
